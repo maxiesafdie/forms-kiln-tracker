@@ -173,7 +173,7 @@ function histTable(ls,admin){
 
 
 function renderMembers(){
- const ms=members().filter(m=>m.status!=='canceled');
+ const ms=members().filter(m=>m.status!=='canceled'&&m.status!=='admin');
  if(!ms.length){app.innerHTML=`<section class="empty"><h1>No members yet</h1><p class="muted">Once the studio owner adds members in Admin, each member gets a panel here to check their firing charges.</p><a class="btn" href="#admin">Go to admin</a></section>`;return}
  app.innerHTML=`<section class="intro"><h1>Find your name</h1><p class="muted">Tap your panel to see the pieces you've been charged for.</p></section><div class="grid">${ms.map(m=>{const ls=loadsFor(m.id);const owe=sum(ls,['open','invoiced']);return `<button class="tile ${owe?'owes':'paidup'}" data-mv="${esc(m.id)}" aria-label="${esc(m.name)}, ${owe?'has a balance':'paid up'}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span></button>`}).join('')}</div>`;
 }
