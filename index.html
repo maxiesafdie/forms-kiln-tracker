@@ -44,6 +44,7 @@ main{padding:clamp(20px,3vw,40px) max(4vw,16px) 60px;max-width:1240px;margin:0 a
 .fl span{opacity:.7;font-size:14px}
 .fl.on{background:var(--brown);color:var(--clay)}.fl.on span{color:inherit;opacity:.7}
 .empty{background:var(--card);border-radius:24px;padding:40px clamp(20px,4vw,48px);text-align:center;display:grid;gap:10px;justify-items:center}
+.ctr.custom{gap:10px}.cust-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:10px}.cust-in label{margin-top:0}.cust-list{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px}.cust-list li{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:12px;padding:6px 6px 6px 14px}.cust-list li span{flex:1;overflow-wrap:anywhere}.sm-x{width:40px;height:40px;font-size:22px}
 .tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-bottom:34px}
 .ctr{background:var(--card);border-radius:24px;padding:20px;display:grid;gap:14px}
 .ctr-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.ctr-h h2{margin:0}.ctr-h span{color:var(--muted);font-weight:700}
@@ -130,12 +131,23 @@ const fmtDate=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y)retur
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const stLabel={open:'Not invoiced',invoiced:'Invoiced',paid:'Paid'};
 const LOCK_MS=15*60*1000;
-const S={db:null,pinHash:null,session:null,isAdmin:false,authReady:false,fail:false,members:new Map(),loads:new Map(),settings:null,settingsReady:false,ready:{m:false,l:false},unlocked:false,changing:false,cur:null,filter:'active',pin:'',pinStage:null,firstPin:'',err:'',tally:{small:0,large:0,date:today()},hist:false,histStatus:'all',trash:new Map(),trashView:false,saving:false,inv:null,last:Date.now()};
+const S={db:null,pinHash:null,session:null,isAdmin:false,authReady:false,fail:false,members:new Map(),loads:new Map(),settings:null,settingsReady:false,ready:{m:false,l:false},unlocked:false,changing:false,cur:null,filter:'active',pin:'',pinStage:null,firstPin:'',err:'',tally:{small:0,medium:0,large:0,custom:[],date:today()},hist:false,histStatus:'all',trash:new Map(),trashView:false,saving:false,inv:null,last:Date.now()};
 
-const prices=()=>({small:Number(S.settings?.priceSmall??5),large:Number(S.settings?.priceLarge??10)});
+const TIERS=[{k:'small',pk:'priceSmall',lab:'Under 5 in',long:'under 5 inch',title:'Under 5 inches',def:5},{k:'medium',pk:'priceMedium',lab:'5–10 in',long:'5-10 inch',title:'5 to 10 inches',def:10},{k:'large',pk:'priceLarge',lab:'10–15 in',long:'10-15 inch',title:'10 to 15 inches',def:15}];
+const prices=()=>Object.fromEntries(TIERS.map(t=>[t.k,Number(S.settings?.[t.pk]??t.def)]));
+const cust=l=>Array.isArray(l?.custom)?l.custom:[];
+const pcs=l=>TIERS.reduce((a,t)=>a+(Number(l[t.k])||0),0)+cust(l).length;
+const addCounts=(r,l)=>{for(const t of TIERS)r[t.k]+=Number(l[t.k])||0;const c=cust(l);r.custom+=c.length;r.customs.push(...c)};
+const blankCounts=()=>({small:0,medium:0,large:0,custom:0,customs:[]});
+const sumRows=rows=>{const r=blankCounts();for(const x of rows){for(const t of TIERS)r[t.k]+=x[t.k];r.custom+=x.custom}return r};
+const TH=c=>TIERS.map(t=>`<th${c?` class="${c}"`:''}>${t.lab}</th>`).join('')+`<th${c?` class="${c}"`:''}>Custom</th>`;
+const TD=(r,c)=>TIERS.map(t=>`<td${c?` class="${c}"`:''}>${r[t.k]}</td>`).join('')+`<td${c?` class="${c}"`:''}>${r.custom}</td>`;
+const newTally=()=>({small:0,medium:0,large:0,custom:[],date:today()});
+const tallyN=t=>TIERS.reduce((a,x)=>a+(t[x.k]||0),0)+(t.custom||[]).length;
+const tallyAmt=(t,p)=>TIERS.reduce((a,x)=>a+(t[x.k]||0)*p[x.k],0)+(t.custom||[]).reduce((a,c)=>a+(Number(c.price)||0),0);
 const loadsFor=id=>[...S.loads.entries()].map(([k,v])=>({id:k,...v})).filter(l=>l.memberId===id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0));
 const sum=(ls,st)=>ls.filter(l=>!st||st.includes(l.status)).reduce((a,l)=>a+(Number(l.amount)||0),0);
-const pieces=ls=>ls.reduce((a,l)=>a+(Number(l.small)||0)+(Number(l.large)||0),0);
+const pieces=ls=>ls.reduce((a,l)=>a+pcs(l),0);
 const members=()=>[...S.members.entries()].map(([id,v])=>({id,...v,status:v.status||'active'})).sort((a,b)=>String(a.name||'').trim().localeCompare(String(b.name||'').trim(),'en',{sensitivity:'base',numeric:true}));
 const touch=()=>{S.last=Date.now()};
 
@@ -149,12 +161,12 @@ async function hash(p){const s='forms-kiln:'+p;try{const b=await crypto.subtle.d
 // One row per firing date: a member's loads on the same date are added together.
 function byDay(ls){
  const g=new Map();
- for(const l of ls){const k=l.date||'';const r=g.get(k)||{date:k,small:0,large:0,amount:0,ids:[],st:new Set()};r.small+=Number(l.small)||0;r.large+=Number(l.large)||0;r.amount+=Number(l.amount)||0;r.ids.push(l.id);r.st.add(l.status);g.set(k,r)}
+ for(const l of ls){const k=l.date||'';const r=g.get(k)||{date:k,...blankCounts(),amount:0,ids:[],st:new Set()};addCounts(r,l);r.amount+=Number(l.amount)||0;r.ids.push(l.id);r.st.add(l.status);g.set(k,r)}
  return [...g.values()].map(r=>({...r,status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>b.date.localeCompare(a.date));
 }
 function histTable(ls,admin){
  if(!ls.length)return '<p class="muted">No firings recorded yet.</p>';
- return `<div class="scroll"><table class="stack"><thead><tr><th>Date of firing</th><th>Under 5 in</th><th>Over 5 in</th><th>Amount</th><th>Status</th>${admin?'<th>Actions</th>':''}</tr></thead><tbody>${byDay(ls).map(r=>{const ids=esc(r.ids.join(','));return `<tr><td>${esc(r.date?r.date.replace(/-/g,'/'):'No date')}</td><td>${r.small}</td><td>${r.large}</td><td>${esc(money(r.amount))}</td><td><span class="st st-${esc(r.status)}">${esc(stLabel[r.status])}</span></td>${admin?`<td><div class="acts">${r.status!=='paid'?`<button class="sm" data-paid="${ids}">Mark paid</button>`:`<button class="sm ghost" data-unpaid="${ids}">Undo paid</button>`}${r.status!=='paid'?`<button class="sm" data-invone="${esc(r.date)}">Send invoice</button>`:''}${r.status==='invoiced'?`<button class="sm ghost" data-uninv="${ids}">Undo invoiced</button>`:''}<button class="sm ghost" data-del="${ids}">Delete</button></div></td>`:''}</tr>`}).join('')}</tbody></table></div>`;
+ return `<div class="scroll"><table class="stack"><thead><tr><th>Date of firing</th>${TH('')}<th>Amount</th><th>Status</th>${admin?'<th>Actions</th>':''}</tr></thead><tbody>${byDay(ls).map(r=>{const ids=esc(r.ids.join(','));return `<tr><td>${esc(r.date?r.date.replace(/-/g,'/'):'No date')}</td>${TD(r,'')}<td>${esc(money(r.amount))}</td><td><span class="st st-${esc(r.status)}">${esc(stLabel[r.status])}</span></td>${admin?`<td><div class="acts">${r.status!=='paid'?`<button class="sm" data-paid="${ids}">Mark paid</button>`:`<button class="sm ghost" data-unpaid="${ids}">Undo paid</button>`}${r.status!=='paid'?`<button class="sm" data-invone="${esc(r.date)}">Send invoice</button>`:''}${r.status==='invoiced'?`<button class="sm ghost" data-uninv="${ids}">Undo invoiced</button>`:''}<button class="sm ghost" data-del="${ids}">Delete</button></div></td>`:''}</tr>`}).join('')}</tbody></table></div>`;
 }
 
 
@@ -234,7 +246,7 @@ function renderAdmin(){
 // One firing = one date. Within a firing, a member's loads are combined into one entry.
 function firings(){
  const g=new Map();
- for(const [id,l] of S.loads.entries()){const k=l.date||'';if(!g.has(k))g.set(k,new Map());const f=g.get(k);const r=f.get(l.memberId)||{memberId:l.memberId,small:0,large:0,amount:0,st:new Set(),ids:[],inv:true};r.ids.push(id);if(!(l.status==='invoiced'||l.invoicedOn))r.inv=false;r.small+=Number(l.small)||0;r.large+=Number(l.large)||0;r.amount+=Number(l.amount)||0;r.st.add(l.status);f.set(l.memberId,r)}
+ for(const [id,l] of S.loads.entries()){const k=l.date||'';if(!g.has(k))g.set(k,new Map());const f=g.get(k);const r=f.get(l.memberId)||{memberId:l.memberId,...blankCounts(),amount:0,st:new Set(),ids:[],inv:true};r.ids.push(id);if(!(l.status==='invoiced'||l.invoicedOn))r.inv=false;addCounts(r,l);r.amount+=Number(l.amount)||0;r.st.add(l.status);f.set(l.memberId,r)}
  const nm=id=>String(S.members.get(id)?.name||'(removed)');
  return [...g.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,f],i)=>({date,n:i+1,rows:[...f.values()].map(r=>({...r,name:nm(r.memberId),paid:!r.st.has('open')&&!r.st.has('invoiced'),status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>a.name.localeCompare(b.name))}));
 }
@@ -242,10 +254,10 @@ function firings(){
 function renderHistory(){
  const hs=S.histStatus||'all';
  const fs=firings().map(f=>({...f,rows:f.rows.filter(r=>hs==='all'||r.status===hs)})).filter(f=>f.rows.length).reverse();
- const all=fs.flatMap(f=>f.rows),tot=all.reduce((a,r)=>a+r.amount,0),sm=all.reduce((a,r)=>a+r.small,0),lg=all.reduce((a,r)=>a+r.large,0);
+ const all=fs.flatMap(f=>f.rows),tot=all.reduce((a,r)=>a+r.amount,0);
  app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Firing history</h1><p class="muted">Each date is one firing, newest first.</p></div></section>
  <div class="filters">${[['all','All'],['open','Not invoiced'],['invoiced','Invoiced'],['paid','Paid']].map(([k,t])=>`<button class="fl${hs===k?' on':''}" data-hs="${k}" aria-pressed="${hs===k}">${t}</button>`).join('')}</div>
- ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.large,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th><th class="n">Pieces under 5 in</th><th class="n">Pieces over 5 in</th><th class="n">Total billed</th><th>Status</th><th class="c">Payment received</th></tr></thead><tbody>${f.rows.map(r=>`<tr><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}">${esc(r.name)}</button>`:esc(r.name)}</td><td class="n">${r.small}</td><td class="n">${r.large}</td><td class="n amt">${esc(money(r.amount))}</td><td><span class="st st-${r.status}">${stLabel[r.status]}</span></td><td class="c"><input type="checkbox" class="chk" data-pay="${esc(r.ids.join(','))}"${r.paid?' checked':''} aria-label="Payment received from ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td class="n">${f.rows.reduce((a,r)=>a+r.small,0)}</td><td class="n">${f.rows.reduce((a,r)=>a+r.large,0)}</td><td class="n">${esc(money(amt))}</td><td></td><td></td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
+ ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.medium+r.large+r.custom,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th>${TH('n')}<th class="n">Total billed</th><th>Status</th><th class="c">Payment received</th></tr></thead><tbody>${f.rows.map(r=>`<tr><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}">${esc(r.name)}</button>`:esc(r.name)}</td>${TD(r,'n')}<td class="n amt">${esc(money(r.amount))}</td><td><span class="st st-${r.status}">${stLabel[r.status]}</span></td><td class="c"><input type="checkbox" class="chk" data-pay="${esc(r.ids.join(','))}"${r.paid?' checked':''} aria-label="Payment received from ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${TD(sumRows(f.rows),'n')}<td class="n">${esc(money(amt))}</td><td></td><td></td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
  <div class="row" style="margin-top:28px"><button class="btn ghost" data-csv="">Download CSV of all firings</button><button class="btn ghost" data-trash>Recently deleted${S.trash.size?` (${new Set([...S.trash.values()].map(l=>l.date)).size})`:''}</button></div>`;
 }
 
@@ -264,31 +276,33 @@ async function purgeOld(){
 function renderTrash(){
  purgeOld();
  const g=new Map();
- for(const [id,l] of S.trash){const k=(l.date||'')+'|'+l.deletedAt;const f=g.get(k)||{date:l.date||'',at:l.deletedAt,rows:new Map(),ids:[]};f.ids.push(id);const r=f.rows.get(l.memberId)||{name:S.members.get(l.memberId)?.name||'(removed)',small:0,large:0,amount:0};r.small+=Number(l.small)||0;r.large+=Number(l.large)||0;r.amount+=Number(l.amount)||0;f.rows.set(l.memberId,r);g.set(k,f)}
+ for(const [id,l] of S.trash){const k=(l.date||'')+'|'+l.deletedAt;const f=g.get(k)||{date:l.date||'',at:l.deletedAt,rows:new Map(),ids:[]};f.ids.push(id);const r=f.rows.get(l.memberId)||{name:S.members.get(l.memberId)?.name||'(removed)',...blankCounts(),amount:0};addCounts(r,l);r.amount+=Number(l.amount)||0;f.rows.set(l.memberId,r);g.set(k,f)}
  const fs=[...g.values()].sort((a,b)=>b.at-a.at);
  const left=at=>Math.max(0,Math.ceil((at+TRASH_DAYS*864e5-Date.now())/864e5));
  app.innerHTML=`<section class="bar"><div><button class="back" data-trashback>← Firing history</button><h1>Recently deleted</h1><p class="muted">Deleted firings stay here for ${TRASH_DAYS} days, then they're removed for good.</p></div></section>
- ${fs.length?`<div class="days">${fs.map(f=>{const ids=esc(f.ids.join(','));return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">Deleted ${esc(new Date(f.at).toLocaleDateString('en-US',{month:'short',day:'numeric'}))} · ${left(f.at)} day${left(f.at)===1?'':'s'} left</span></div><div class="row"><button class="sm" data-restore="${ids}">Restore</button><button class="sm ghost" data-purge="${ids}">Delete forever</button></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th><th class="n">Pieces under 5 in</th><th class="n">Pieces over 5 in</th><th class="n">Total billed</th></tr></thead><tbody>${[...f.rows.values()].map(r=>`<tr><td class="who">${esc(r.name)}</td><td class="n">${r.small}</td><td class="n">${r.large}</td><td class="n amt">${esc(money(r.amount))}</td></tr>`).join('')}</tbody></table></div></article>`}).join('')}</div>`:'<div class="empty"><h2>Nothing here</h2><p class="muted">Firings you delete show up here for 30 days.</p></div>'}`;
+ ${fs.length?`<div class="days">${fs.map(f=>{const ids=esc(f.ids.join(','));return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">Deleted ${esc(new Date(f.at).toLocaleDateString('en-US',{month:'short',day:'numeric'}))} · ${left(f.at)} day${left(f.at)===1?'':'s'} left</span></div><div class="row"><button class="sm" data-restore="${ids}">Restore</button><button class="sm ghost" data-purge="${ids}">Delete forever</button></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th>${TH('n')}<th class="n">Total billed</th></tr></thead><tbody>${[...f.rows.values()].map(r=>`<tr><td class="who">${esc(r.name)}</td>${TD(r,'n')}<td class="n amt">${esc(money(r.amount))}</td></tr>`).join('')}</tbody></table></div></article>`}).join('')}</div>`:'<div class="empty"><h2>Nothing here</h2><p class="muted">Firings you delete show up here for 30 days.</p></div>'}`;
 }
 
 function renderTally(){
  const id=S.cur,m=S.members.get(id),p=prices(),t=S.tally,ls=loadsFor(id),open=ls.filter(l=>l.status==='open');
- const total=t.small*p.small+t.large*p.large,n=t.small+t.large;
+ const total=tallyAmt(t,p),n=tallyN(t);
  app.innerHTML=`<section class="bar"><div><button class="back" data-back>← ${S.backTo==='hist'?'Firing history':'All members'}</button><h1>${esc(m.name)}</h1><p class="muted">${esc(m.email||'No email on file')} · <span class="cap">${esc(m.status||'active')}</span></p></div><div class="row"><button class="btn ghost" data-edit>Edit member</button></div></section>
  <section class="tally">
- ${[['small','Under 5 inches',p.small],['large','Over 5 inches',p.large]].map(([k,lab,pr])=>`<div class="ctr"><div class="ctr-h"><h2>${lab}</h2><span>${esc(money(pr))} each</span></div><div class="ctr-b"><button class="pm" data-dec="${k}" aria-label="Remove one, ${lab}">−</button><output aria-live="polite">${t[k]}</output><button class="pm plus" data-inc="${k}" aria-label="Add one, ${lab}">+</button></div></div>`).join('')}
+ ${TIERS.map(x=>[x.k,x.title,p[x.k]]).map(([k,lab,pr])=>`<div class="ctr"><div class="ctr-h"><h2>${lab}</h2><span>${esc(money(pr))} each</span></div><div class="ctr-b"><button class="pm" data-dec="${k}" aria-label="Remove one, ${lab}">−</button><output aria-live="polite">${t[k]}</output><button class="pm plus" data-inc="${k}" aria-label="Add one, ${lab}">+</button></div></div>`).join('')}
+ <div class="ctr custom"><div class="ctr-h"><h2>Custom price</h2><span>Any size</span></div><div class="cust-in"><div><label for="c-price">Price ($)</label><input id="c-price" type="number" min="0" step="0.5" inputmode="decimal" placeholder="25"></div><div><label for="c-note">Description (optional)</label><input id="c-note" maxlength="40" placeholder="Large platter" autocomplete="off"></div></div><button class="btn" data-addcust>Add custom piece</button>${t.custom.length?`<ul class="cust-list">${t.custom.map((c,i)=>`<li><span>${esc(c.note||'Custom piece')}</span><b>${esc(money(c.price))}</b><button class="x sm-x" data-rmcust="${i}" aria-label="Remove ${esc(c.note||'custom piece')}">×</button></li>`).join('')}</ul>`:''}</div>
  <div class="sumbox"><span class="muted">This load · ${n} piece${n===1?'':'s'}</span><b>${esc(money(total))}</b><label for="ldate">Date unloaded</label><input type="date" id="ldate" value="${esc(t.date)}"><button class="btn big" data-save${n&&!S.saving?'':' disabled'}>Save load</button></div>
  </section>
  <section class="prof"><div class="bar"><div><h2>To invoice: ${esc(money(sum(open)))}</h2><p class="muted">${pieces(open)} pieces not invoiced yet · ${esc(money(sum(ls,['open','invoiced'])))} owed in total</p></div><button class="btn" data-inv${ls.some(l=>l.status!=='paid')?'':' disabled'}>Invoice all unpaid</button></div>${histTable(ls,true)}</section>`;
 }
 
 async function saveLoad(){
- const t=S.tally,p=prices(),n=t.small+t.large;if(!n||S.saving)return;
- const amount=t.small*p.small+t.large*p.large,name=S.members.get(S.cur)?.name||'';
+ const t=S.tally,p=prices(),n=tallyN(t);if(!n||S.saving)return;
+ const amount=tallyAmt(t,p),name=S.members.get(S.cur)?.name||'';
+ const pr=Object.fromEntries(TIERS.map(x=>[x.pk,p[x.k]]));
  S.saving=true;
  const date=t.date||today();
  const ex=[...S.loads.entries()].find(([,l])=>l.memberId===S.cur&&l.date===date&&l.status==='open');
- try{if(ex){const [eid,l]=ex;await S.db.doc('loads/'+eid).update({small:(Number(l.small)||0)+t.small,large:(Number(l.large)||0)+t.large,amount:(Number(l.amount)||0)+amount,priceSmall:p.small,priceLarge:p.large})}else await S.db.doc('loads/'+uid()).set({memberId:S.cur,date,small:t.small,large:t.large,priceSmall:p.small,priceLarge:p.large,amount,status:'open',createdAt:Date.now()});S.tally={small:0,large:0,date:today()};toast(`Saved ${money(amount)} for ${name}`)}
+ try{if(ex){const [eid,l]=ex;const up={amount:(Number(l.amount)||0)+amount,custom:[...cust(l),...t.custom],...pr};for(const x of TIERS)up[x.k]=(Number(l[x.k])||0)+t[x.k];await S.db.doc('loads/'+eid).update(up)}else{const row={memberId:S.cur,date,amount,custom:t.custom,status:'open',createdAt:Date.now(),...pr};for(const x of TIERS)row[x.k]=t[x.k];await S.db.doc('loads/'+uid()).set(row)}S.tally=newTally();toast(`Saved ${money(amount)} for ${name}`)}
  catch(e){toast('Could not save. Try again.')}
  S.saving=false;render();
 }
@@ -298,8 +312,9 @@ function invoiceSheet(date){
  const open=loadsFor(S.cur).filter(l=>(l.status==='open'||l.status==='invoiced')&&(date==null||l.date===date)).reverse(),total=sum(open);
  if(!open.length)return;
  const byDate=new Map();
- for(const l of open){const k=l.date||'';const g=byDate.get(k)||{small:0,large:0,ps:Number(l.priceSmall)||0,pl:Number(l.priceLarge)||0,as:0,al:0};const sm=Number(l.small)||0,lg=Number(l.large)||0;g.small+=sm;g.large+=lg;g.as+=sm*(Number(l.priceSmall)||0);g.al+=lg*(Number(l.priceLarge)||0);byDate.set(k,g)}
- const blocks=[...byDate.entries()].sort((x,y)=>x[0].localeCompare(y[0])).map(([dt,g])=>[dt?dt.replace(/-/g,'/'):'No date',g.small?`${g.small} piece${g.small===1?'':'s'} under 5 inch x ${money(g.ps)} = ${money(g.as)}`:'',g.large?`${g.large} piece${g.large===1?'':'s'} over 5 inch x ${money(g.pl)} = ${money(g.al)}`:''].filter(Boolean).join('\n'));
+ for(const l of open){const k=l.date||'';const g=byDate.get(k)||{tiers:Object.fromEntries(TIERS.map(x=>[x.k,{n:0,amt:0,price:0}])),customs:[]};for(const x of TIERS){const c=Number(l[x.k])||0;if(c){const pr=Number(l[x.pk]??x.def);g.tiers[x.k].n+=c;g.tiers[x.k].amt+=c*pr;g.tiers[x.k].price=pr}}g.customs.push(...cust(l));byDate.set(k,g)}
+ const custLines=cs=>{const m=new Map();for(const c of cs){const key=(c.note||'')+'|'+c.price;const e=m.get(key)||{note:c.note||'',price:Number(c.price)||0,n:0};e.n++;m.set(key,e)}return [...m.values()].map(e=>`${e.n} custom piece${e.n===1?'':'s'}${e.note?` (${e.note})`:''} x ${money(e.price)} = ${money(e.n*e.price)}`)};
+ const blocks=[...byDate.entries()].sort((x,y)=>x[0].localeCompare(y[0])).map(([dt,g])=>[dt?dt.replace(/-/g,'/'):'No date',...TIERS.filter(x=>g.tiers[x.k].n).map(x=>{const v=g.tiers[x.k];return `${v.n} piece${v.n===1?'':'s'} ${x.long} x ${money(v.price)} = ${money(v.amt)}`}),...custLines(g.customs)].join('\n'));
  const subj=`Forms firing invoice: ${money(total)}`;
  const payNote=`${[...byDate.keys()].filter(Boolean).sort().map(d=>d.replace(/-/g,'/')).join(', ')} ${FUN[Math.floor(Math.random()*FUN.length)]}`.trim();
  const payUrl=`https://venmo.com/${VENMO}?txn=pay&amount=${(Math.round(total*100)/100).toFixed(2)}&note=${encodeURIComponent(payNote)}`;
@@ -342,19 +357,19 @@ function memberForm(id){
 
 function settingsSheet(){
  const p=prices();
- openSheet(`<div class="sh-h"><h2>Settings</h2><button class="x" data-close aria-label="Close">×</button></div><form id="sf"><label for="s-small">Price per piece under 5 inches ($)</label><input id="s-small" type="number" min="0" step="0.5" inputmode="decimal" value="${p.small}"><label for="s-large">Price per piece over 5 inches ($)</label><input id="s-large" type="number" min="0" step="0.5" inputmode="decimal" value="${p.large}"><p class="muted" style="margin-top:8px">New prices apply to loads saved from now on.</p><button class="btn big" type="submit">Save prices</button></form><hr><div class="row"><button class="btn ghost" data-chpin>Change admin PIN</button><button class="btn ghost" data-signout>Sign out of this tablet</button></div>`);
+ openSheet(`<div class="sh-h"><h2>Settings</h2><button class="x" data-close aria-label="Close">×</button></div><form id="sf">${TIERS.map(x=>`<label for="s-${x.k}">Price per piece, ${x.title.toLowerCase()} ($)</label><input id="s-${x.k}" type="number" min="0" step="0.5" inputmode="decimal" value="${p[x.k]}">`).join('')}<p class="muted" style="margin-top:8px">New prices apply to loads saved from now on. Custom pieces are priced when you add them.</p><button class="btn big" type="submit">Save prices</button></form><hr><div class="row"><button class="btn ghost" data-chpin>Change admin PIN</button><button class="btn ghost" data-signout>Sign out of this tablet</button></div>`);
  $('#sf').addEventListener('submit',async e=>{
-  e.preventDefault();const a=Number($('#s-small').value),c=Number($('#s-large').value);if(!(a>=0&&c>=0))return;
-  try{await S.db.doc('settings/main').update({priceSmall:a,priceLarge:c});closeSheet();toast('Prices saved')}catch(err){toast('Could not save. Try again.')}
+  e.preventDefault();const up={};for(const x of TIERS){const v=Number($('#s-'+x.k).value);if(!(v>=0))return;up[x.pk]=v}
+  try{await S.db.doc('settings/main').update(up);closeSheet();toast('Prices saved')}catch(err){toast('Could not save. Try again.')}
  });
 }
 
 async function exportCsv(b,date){
  const fs=firings().filter(f=>!date||f.date===date);
  if(!fs.length){toast('No firings to download yet.');return}
- const H=['Date of firing','Member name','Number of pieces under 5 inch','Number of pieces over 5 inch','Total amount invoiced','Payment received'];
+ const H=['Date of firing','Member name','Number of pieces under 5 inch','Number of pieces 5-10 inch','Number of pieces 10-15 inch','Number of custom pieces','Total amount invoiced','Payment received'];
  const q=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=fs.flatMap(f=>f.rows.map(r=>[f.date.replace(/-/g,'/'),r.name,r.small,r.large,(Math.round(r.amount*100)/100).toFixed(2),r.paid?'Yes':'No']));
+ const rows=fs.flatMap(f=>f.rows.map(r=>[f.date.replace(/-/g,'/'),r.name,r.small,r.medium,r.large,r.custom,(Math.round(r.amount*100)/100).toFixed(2),r.paid?'Yes':'No']));
  const csv='﻿'+[H,...rows].map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';
  const name=date?`forms-firing-${date}.csv`:`forms-all-firings-${today()}.csv`;
  const old=b.textContent;b.disabled=true;
@@ -381,9 +396,11 @@ document.addEventListener('click',async e=>{
  if('cancelpin' in d){S.changing=false;S.pinStage=null;S.pin='';S.err='';return render()}
  if(d.f){S.filter=d.f;return render()}
  if(d.hs){S.histStatus=d.hs;return render()}
- if(d.goto){S.hist=false;S.backTo='hist';S.cur=d.goto;S.tally={small:0,large:0,date:today()};render();scrollTo(0,0);return}
- if(d.m){S.backTo=null;S.cur=d.m;S.tally={small:0,large:0,date:today()};render();scrollTo(0,0);return}
- if('back' in d){if(S.tally.small+S.tally.large&&!('armed' in d)){d.armed='1';b.textContent='Unsaved pieces. Tap again to discard';return}S.cur=null;S.tally={small:0,large:0,date:today()};if(S.backTo==='hist')S.hist=true;S.backTo=null;render();scrollTo(0,0);return}
+ if(d.goto){S.hist=false;S.backTo='hist';S.cur=d.goto;S.tally=newTally();render();scrollTo(0,0);return}
+ if(d.m){S.backTo=null;S.cur=d.m;S.tally=newTally();render();scrollTo(0,0);return}
+ if('back' in d){if(tallyN(S.tally)&&!('armed' in d)){d.armed='1';b.textContent='Unsaved pieces. Tap again to discard';return}S.cur=null;S.tally=newTally();if(S.backTo==='hist')S.hist=true;S.backTo=null;render();scrollTo(0,0);return}
+ if('addcust' in d){const pv=Number($('#c-price').value);if(!(pv>0)){toast('Enter a price first');$('#c-price').focus();return}S.tally.custom.push({price:Math.round(pv*100)/100,note:$('#c-note').value.trim().slice(0,40)});render();return}
+ if(d.rmcust!=null&&d.rmcust!==''){S.tally.custom.splice(Number(d.rmcust),1);render();return}
  if(d.inc){S.tally[d.inc]++;return render()}
  if(d.dec){S.tally[d.dec]=Math.max(0,S.tally[d.dec]-1);return render()}
  if('save' in d)return saveLoad();
@@ -426,8 +443,8 @@ setInterval(()=>{if(S.unlocked&&Date.now()-S.last>LOCK_MS){S.unlocked=false;S.cu
 // ---------- Supabase data layer ----------
 const CFG=window.FORMS_CONFIG||{};
 const sb=(window.supabase&&CFG.supabaseUrl&&CFG.supabaseAnonKey)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
-const COLS={members:{name:'name',email:'email',status:'status',createdAt:'created_at'},loads:{memberId:'member_id',date:'date',small:'small',large:'large',priceSmall:'price_small',priceLarge:'price_large',amount:'amount',status:'status',invoicedOn:'invoiced_on',paidOn:'paid_on',deletedAt:'deleted_at',createdAt:'created_at'},settings:{priceSmall:'price_small',priceLarge:'price_large'}};
-const TIME=new Set(['createdAt','deletedAt']),NUM=new Set(['small','large','priceSmall','priceLarge','amount']);
+const COLS={members:{name:'name',email:'email',status:'status',createdAt:'created_at'},loads:{memberId:'member_id',date:'date',small:'small',medium:'medium',large:'large',custom:'custom',priceSmall:'price_small',priceMedium:'price_medium',priceLarge:'price_large',amount:'amount',status:'status',invoicedOn:'invoiced_on',paidOn:'paid_on',deletedAt:'deleted_at',createdAt:'created_at'},settings:{priceSmall:'price_small',priceMedium:'price_medium',priceLarge:'price_large'}};
+const TIME=new Set(['createdAt','deletedAt']),NUM=new Set(['small','medium','large','priceSmall','priceMedium','priceLarge','amount']);
 const toRow=(t,o)=>{const r={};for(const [k,v] of Object.entries(o)){const c=COLS[t][k];if(c)r[c]=TIME.has(k)&&typeof v==='number'?new Date(v).toISOString():v}return r};
 const fromRow=(t,r)=>{const o={};for(const [k,c] of Object.entries(COLS[t]))if(c in r){let v=r[c];if(TIME.has(k)&&v)v=Date.parse(v);else if(NUM.has(k)&&v!=null)v=Number(v);o[k]=v}return o};
 let rt=null;
@@ -443,7 +460,7 @@ async function refresh(){
  S.members=new Map(m.data.map(r=>[r.id,fromRow('members',r)]));
  const all=l.data.map(r=>[r.id,fromRow('loads',r)]);
  S.loads=new Map(all.filter(([,v])=>!v.deletedAt));S.trash=new Map(all.filter(([,v])=>v.deletedAt));
- S.settings=st.data?fromRow('settings',st.data):{priceSmall:5,priceLarge:10};
+ S.settings=st.data?fromRow('settings',st.data):{priceSmall:5,priceMedium:10,priceLarge:15};
  S.ready.m=S.ready.l=true;S.fail=false;
  render();
 }

@@ -42,10 +42,13 @@ create table if not exists public.loads (
   id text primary key,
   member_id text not null references public.members(id) on delete cascade,
   date date not null,
-  small integer not null default 0,
-  large integer not null default 0,
+  small integer not null default 0,   -- under 5 inch
+  medium integer not null default 0,  -- 5 to 10 inch
+  large integer not null default 0,   -- 10 to 15 inch
+  custom jsonb not null default '[]'::jsonb, -- custom-priced pieces: [{price, note}]
   price_small numeric not null default 5,
-  price_large numeric not null default 10,
+  price_medium numeric not null default 10,
+  price_large numeric not null default 15,
   amount numeric not null default 0,
   status text not null default 'open' check (status in ('open', 'invoiced', 'paid')),
   invoiced_on date,
@@ -66,7 +69,8 @@ create policy "admin writes" on public.loads for all to authenticated
 create table if not exists public.settings (
   id integer primary key default 1 check (id = 1),
   price_small numeric not null default 5,
-  price_large numeric not null default 10
+  price_medium numeric not null default 10,
+  price_large numeric not null default 15
 );
 insert into public.settings (id) values (1) on conflict (id) do nothing;
 alter table public.settings enable row level security;
