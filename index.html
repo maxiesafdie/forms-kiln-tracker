@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forms kiln tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14161c);--ink:light-dark(#1b1b1f,#f2f2f4);--muted:light-dark(#5d5f68,#a9acb7);--card:light-dark(#f4f4f6,#1e2129);--line:light-dark(#dedee3,#2c303a);--brown:light-dark(#4a3420,#ecd9c4);--clay:light-dark(#ecd9c4,#3b2f25);--clayInk:light-dark(#6b4a2b,#e6c9a8);--kiln:var(--brown);--ok:light-dark(#1d7a4b,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Syne,"DM Sans",sans-serif;line-height:1.05;margin:0 0 6px}
+h1{font-size:clamp(30px,4vw,44px)}h2{font-size:24px}
+p{margin:0 0 8px}
+.muted{color:var(--muted)}
+.cap{text-transform:capitalize}
+header{background:var(--clay);color:var(--brown);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px max(4vw,16px)}
+.brand{font-family:Syne,sans-serif;font-weight:700;font-size:34px;display:flex;align-items:center;gap:12px;letter-spacing:-.01em}
+.logo{width:42px;height:48px;flex:none;background:var(--brown);-webkit-mask:url(logo.png) center/contain no-repeat;mask:url(logo.png) center/contain no-repeat}
+nav{display:flex;gap:6px;background:color-mix(in srgb,var(--brown) 10%,transparent);padding:4px;border-radius:999px}
+nav a{color:var(--brown);text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:700;min-height:44px;display:flex;align-items:center}
+nav a.on{background:var(--bg);color:var(--brown)}
+main{padding:clamp(20px,3vw,40px) max(4vw,16px) 60px;max-width:1240px;margin:0 auto}
+.loading{color:var(--muted);padding:40px 0}
+.intro{margin-bottom:20px}
+.bar{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:14px}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;background:var(--clay);color:var(--ink);border-radius:20px;padding:22px 20px;min-height:132px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;position:relative}
+.tile:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--kiln);outline-offset:2px}
+.tile.owes{background:#d4a72c;color:#2e2200}.tile.paidup{background:#9caf88;color:#1f2b17}.tile.owes .chip,.tile.paidup .chip{background:rgba(255,255,255,.55);color:inherit}
+.tile:active{transform:scale(.98)}
+.tile .nm{font-family:Syne,sans-serif;font-weight:700;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
+.tile .sub{color:var(--clayInk);font-weight:500;font-size:15px}
+.chip{align-self:flex-start;background:var(--bg);color:var(--muted);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;text-transform:capitalize}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;background:var(--clay);color:var(--brown);font-weight:700;border-radius:14px;padding:12px 20px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.btn.ghost{background:var(--clay);color:var(--brown)}
+.btn.big{width:100%;min-height:60px;font-size:19px;margin-top:12px}
+.btn[disabled]{opacity:.4;cursor:default}
+.back{all:unset;box-sizing:border-box;cursor:pointer;background:var(--clay);color:var(--brown);font-weight:700;min-height:44px;padding:8px 16px;border-radius:12px;display:inline-flex;align-items:center;margin-bottom:10px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.fl{all:unset;cursor:pointer;padding:10px 16px;min-height:44px;box-sizing:border-box;border-radius:999px;background:var(--clay);color:var(--brown);font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.fl span{opacity:.7;font-size:14px}
+.fl.on{background:var(--brown);color:var(--clay)}.fl.on span{color:inherit;opacity:.7}
+.empty{background:var(--card);border-radius:24px;padding:40px clamp(20px,4vw,48px);text-align:center;display:grid;gap:10px;justify-items:center}
+.tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-bottom:34px}
+.ctr{background:var(--card);border-radius:24px;padding:20px;display:grid;gap:14px}
+.ctr-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.ctr-h h2{margin:0}.ctr-h span{color:var(--muted);font-weight:700}
+.ctr-b{display:grid;grid-template-columns:88px minmax(0,1fr) 88px;align-items:center;gap:10px}
+.pm{all:unset;cursor:pointer;box-sizing:border-box;height:88px;border-radius:22px;background:var(--clay);color:var(--brown);font-size:44px;font-weight:700;display:flex;align-items:center;justify-content:center;user-select:none}
+.pm:active{transform:scale(.95)}
+output{font-family:Syne,sans-serif;font-weight:700;font-size:72px;text-align:center;line-height:1}
+.sumbox{background:var(--ink);color:var(--bg);border-radius:24px;padding:20px;display:grid;gap:6px;align-content:start}
+.sumbox b{display:block;font-family:Syne,sans-serif;font-size:52px;line-height:1.05}
+.sumbox .muted{color:inherit;opacity:.7}
+.sumbox .btn{background:var(--clay);color:var(--brown)}
+label{font-weight:700;font-size:15px;display:block;margin-top:12px}
+input,select{font:inherit;font-size:17px;width:100%;min-height:48px;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px}
+.sumbox input{border-color:transparent}
+.prof{border-top:2px solid var(--line);padding-top:26px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{text-align:left;font-size:14px;color:var(--muted);font-weight:500;padding:8px 10px;border-bottom:2px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.st{font-weight:700;font-size:14px;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.st-open{background:#8b1e1e;color:#fff}.st-invoiced{background:#d4a72c;color:#2e2200}.st-paid{background:#9caf88;color:#1f2b17}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sm{all:unset;cursor:pointer;box-sizing:border-box;min-height:40px;padding:6px 12px;border-radius:10px;background:var(--clay);color:var(--brown);font-weight:700;font-size:14px;display:inline-flex;align-items:center}
+.sm.ghost{background:var(--clay);color:var(--brown)}
+.pin{max-width:380px;margin:0 auto;text-align:center}
+.dots{display:flex;justify-content:center;gap:16px;margin:24px 0 6px}
+.dots i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--brown)}.dots i.on{background:var(--brown)}
+.err{color:light-dark(#8b1e1e,#ff8a8a);font-weight:700;min-height:26px}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:8px}
+.pad button{all:unset;cursor:pointer;height:76px;border-radius:20px;background:var(--clay);color:var(--brown);font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pad button:active{filter:brightness(.92)}
+.sheet{position:fixed;inset:0;background:rgba(10,12,18,.55);display:flex;align-items:flex-end;justify-content:center;z-index:10;padding:16px}
+.sheet[hidden]{display:none}
+.panel{background:var(--bg);color:var(--ink);border-radius:24px;padding:22px clamp(18px,3vw,32px) 28px;width:min(720px,100%);max-height:90vh;overflow:auto}
+@media(min-width:700px){.sheet{align-items:center}}
+.sh-h{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.sh-h h2{margin:0;overflow-wrap:anywhere}
+.x{all:unset;cursor:pointer;width:48px;height:48px;border-radius:50%;background:var(--clay);color:var(--brown);font-size:28px;display:flex;align-items:center;justify-content:center;flex:none}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.pay{display:flex;flex-direction:column-reverse;gap:10px;align-items:center;text-align:center;background:var(--clay);color:var(--brown);border-radius:20px;padding:16px;margin-bottom:18px}.pay h3{font-family:Syne,sans-serif;font-size:22px;margin:0 0 6px}.pay .muted{color:inherit;opacity:.75;overflow-wrap:anywhere}.pay .btn{background:var(--bg)}.qr{background:#fff;border-radius:12px;padding:6px;aspect-ratio:1;width:min(220px,70vw)}.qr svg{display:block;width:100%;height:auto}
+.stats.two{grid-template-columns:repeat(2,minmax(0,1fr))}.stats div{background:var(--clay);color:var(--brown);border-radius:16px;padding:14px}
+.stats b{display:block;font-family:Syne,sans-serif;font-size:clamp(22px,4vw,32px)}
+.stats div:first-child{background:var(--clay);color:var(--brown)}
+.stats span{font-size:14px}
+pre.mail{white-space:pre-wrap;font:15px/1.5 "DM Sans",sans-serif;background:var(--card);border-radius:14px;padding:14px;margin:10px 0 14px;overflow-wrap:anywhere}
+hr{border:0;border-top:2px solid var(--line);margin:20px 0}
+.days{display:grid;gap:16px}
+.day{background:var(--card);border-radius:22px;padding:18px clamp(16px,2.5vw,24px)}
+.day-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:2px solid var(--line);margin-bottom:4px}
+.day-h h2{margin:0 0 2px}.fno{display:block;font-weight:700;font-size:14px;color:var(--clayInk)}.day-h b{font-family:Syne,sans-serif;font-size:30px;color:var(--brown)}
+.day ul{list-style:none;margin:0;padding:0}
+.day li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) auto auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.day li:last-child{border-bottom:0}
+.who{font-weight:700;font-size:18px;overflow-wrap:anywhere}
+.pcs{display:flex;gap:6px;flex-wrap:wrap}
+.pc{background:var(--clay);color:var(--brown);border-radius:999px;padding:3px 12px;font-size:15px;font-weight:500;white-space:nowrap}
+.amt{font-weight:700;font-size:18px;text-align:right}
+@media(max-width:600px){.day li{grid-template-columns:minmax(0,1fr) auto}.pcs{grid-column:1/-1;order:3}}
+.ftab{min-width:680px}.more{position:relative}.more summary{list-style:none;cursor:pointer;width:44px;height:44px;border-radius:12px;background:transparent;color:var(--ink);font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center}.more summary::-webkit-details-marker{display:none}.menu{position:absolute;right:0;top:50px;z-index:5;background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:6px;min-width:190px;box-shadow:0 8px 24px rgba(0,0,0,.15);display:grid}.menu button{all:unset;cursor:pointer;padding:12px 14px;border-radius:10px;font-weight:500;min-height:44px;box-sizing:border-box}.menu button:hover,.menu button:focus-visible{background:var(--clay)}.menu [data-delfiring]{color:light-dark(#8b1e1e,#ff8a8a)}
+.nmlink{all:unset;cursor:pointer;font-weight:700;color:var(--brown);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;min-height:44px;display:inline-flex;align-items:center}.nmlink:focus-visible{outline:3px solid var(--brown);outline-offset:2px}.ftab .c{text-align:center}.chk{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:30px;height:30px;min-width:30px;min-height:0;max-width:30px;aspect-ratio:1;padding:0;margin:0;border-radius:6px;border:2px solid light-dark(#9a9aa2,#6c707c);background:transparent;cursor:pointer;display:inline-grid;place-content:center;vertical-align:middle;flex:none}.chk::after{content:'';width:13px;height:7px;border:solid #fff;border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px);opacity:0}.chk:checked{background:#3b2414;border-color:#3b2414}.chk:checked::after{opacity:1}.chk:focus-visible{outline:3px solid var(--kiln);outline-offset:2px}.ftab th,.ftab td{padding:12px 10px}.ftab .n{text-align:right;font-variant-numeric:tabular-nums}.ftab td.who{font-size:17px}.ftab tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);opacity:0;background:var(--ink);color:var(--bg);padding:14px 22px;border-radius:14px;font-weight:700;transition:.2s;z-index:20;pointer-events:none;max-width:calc(100% - 32px)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}.tile:active,.pm:active{transform:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.acts{justify-content:flex-start}.ctr-b{grid-template-columns:72px minmax(0,1fr) 72px}.pm{height:72px}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<header>
+<div class="brand"><span class="logo" role="img" aria-label="Forms logo"></span>forms</div>
+<nav><a href="#members" id="navM">Members</a><a href="#admin" id="navA">Admin</a></nav>
+</header>
+<main id="app"><p class="loading">Loading studio data…</p></main>
+<div id="sheet" class="sheet" hidden><div class="panel" id="sheetBody" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const app=$('#app'),sheet=$('#sheet'),shb=$('#sheetBody');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+(Math.round((Number(n)||0)*100)/100).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDate=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y)return '';return new Date(y,m-1,d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const stLabel={open:'Not invoiced',invoiced:'Invoiced',paid:'Paid'};
+const LOCK_MS=15*60*1000;
+const S={db:null,pinHash:null,session:null,isAdmin:false,authReady:false,fail:false,members:new Map(),loads:new Map(),settings:null,settingsReady:false,ready:{m:false,l:false},unlocked:false,changing:false,cur:null,filter:'active',pin:'',pinStage:null,firstPin:'',err:'',tally:{small:0,large:0,date:today()},hist:false,histStatus:'all',trash:new Map(),trashView:false,saving:false,inv:null,last:Date.now()};
+
+const prices=()=>({small:Number(S.settings?.priceSmall??5),large:Number(S.settings?.priceLarge??10)});
+const loadsFor=id=>[...S.loads.entries()].map(([k,v])=>({id:k,...v})).filter(l=>l.memberId===id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0));
+const sum=(ls,st)=>ls.filter(l=>!st||st.includes(l.status)).reduce((a,l)=>a+(Number(l.amount)||0),0);
+const pieces=ls=>ls.reduce((a,l)=>a+(Number(l.small)||0)+(Number(l.large)||0),0);
+const members=()=>[...S.members.entries()].map(([id,v])=>({id,...v,status:v.status||'active'})).sort((a,b)=>String(a.name||'').trim().localeCompare(String(b.name||'').trim(),'en',{sensitivity:'base',numeric:true}));
+const touch=()=>{S.last=Date.now()};
+
+let tt;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
+function openSheet(html){shb.innerHTML=html;sheet.hidden=false;const f=shb.querySelector('input,button');f&&f.focus()}
+function closeSheet(){sheet.hidden=true;shb.innerHTML=''}
+
+async function hash(p){const s='forms-kiln:'+p;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return 'x'+h}}
+
+// One row per firing date: a member's loads on the same date are added together.
+function byDay(ls){
+ const g=new Map();
+ for(const l of ls){const k=l.date||'';const r=g.get(k)||{date:k,small:0,large:0,amount:0,ids:[],st:new Set()};r.small+=Number(l.small)||0;r.large+=Number(l.large)||0;r.amount+=Number(l.amount)||0;r.ids.push(l.id);r.st.add(l.status);g.set(k,r)}
+ return [...g.values()].map(r=>({...r,status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>b.date.localeCompare(a.date));
+}
+function histTable(ls,admin){
+ if(!ls.length)return '<p class="muted">No firings recorded yet.</p>';
+ return `<div class="scroll"><table class="stack"><thead><tr><th>Date of firing</th><th>Under 5 in</th><th>Over 5 in</th><th>Amount</th><th>Status</th>${admin?'<th>Actions</th>':''}</tr></thead><tbody>${byDay(ls).map(r=>{const ids=esc(r.ids.join(','));return `<tr><td>${esc(r.date?r.date.replace(/-/g,'/'):'No date')}</td><td>${r.small}</td><td>${r.large}</td><td>${esc(money(r.amount))}</td><td><span class="st st-${esc(r.status)}">${esc(stLabel[r.status])}</span></td>${admin?`<td><div class="acts">${r.status!=='paid'?`<button class="sm" data-paid="${ids}">Mark paid</button>`:`<button class="sm ghost" data-unpaid="${ids}">Undo paid</button>`}${r.status!=='paid'?`<button class="sm" data-invone="${esc(r.date)}">Send invoice</button>`:''}${r.status==='invoiced'?`<button class="sm ghost" data-uninv="${ids}">Undo invoiced</button>`:''}<button class="sm ghost" data-del="${ids}">Delete</button></div></td>`:''}</tr>`}).join('')}</tbody></table></div>`;
+}
+
+
+function renderMembers(){
+ const ms=members().filter(m=>m.status!=='canceled');
+ if(!ms.length){app.innerHTML=`<section class="empty"><h1>No members yet</h1><p class="muted">Once the studio owner adds members in Admin, each member gets a panel here to check their firing charges.</p><a class="btn" href="#admin">Go to admin</a></section>`;return}
+ app.innerHTML=`<section class="intro"><h1>Find your name</h1><p class="muted">Tap your panel to see the pieces you've been charged for.</p></section><div class="grid">${ms.map(m=>{const ls=loadsFor(m.id);const owe=sum(ls,['open','invoiced']);return `<button class="tile ${owe?'owes':'paidup'}" data-mv="${esc(m.id)}" aria-label="${esc(m.name)}, ${owe?'has a balance':'paid up'}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span></button>`}).join('')}</div>`;
+}
+
+const VENMO='Felicia-Grajeda';
+const FUN=['pizza','sunset drinks','taco night','ice cream run','beach day','concert tickets','road trip snacks','brunch','movie night','pottery wheel dreams','farmers market','bubble tea','picnic in the park','late night ramen','coffee and croissants','karaoke night','camping gear','donut dozen','bowling night','houseplants'];
+function venmoFor(ls){
+ const due=ls.filter(l=>l.status==='open'||l.status==='invoiced');
+ const amt=Math.round(sum(due)*100)/100;
+ const dates=[...new Set(due.map(l=>l.date).filter(Boolean))].sort().map(d=>d.replace(/-/g,'/'));
+ const note=`${dates.join(', ')} ${FUN[Math.floor(Math.random()*FUN.length)]}`.replace(/\s+/g,' ').trim();
+ return {amt,note,url:`https://venmo.com/${VENMO}?txn=pay&amount=${amt.toFixed(2)}&note=${encodeURIComponent(note)}`};
+}
+function memberSheet(id){
+ const m=S.members.get(id);if(!m)return;const ls=loadsFor(id);const owe=sum(ls,['open','invoiced']);
+ const v=owe>0?venmoFor(ls):null;
+ openSheet(`<div class="sh-h"><h2>${esc(m.name)}</h2><button class="x" data-close aria-label="Close">×</button></div>
+ <div class="stats two"><div><b>${esc(money(owe))}</b><span>Owed</span></div><div><b>${pieces(ls)}</b><span>Pieces fired</span></div></div>
+ ${v?`<div class="pay"><div class="qr" id="qr" role="img" aria-label="QR code to pay ${esc(money(v.amt))} on Venmo"></div><h3>Pay with Venmo</h3></div>`:''}
+ ${histTable(ls,false)}`);
+ if(v){const el=$('#qr');try{if(!window.qrcode)throw 0;const q=window.qrcode(0,'M');q.addData(v.url);q.make();el.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){el.textContent='QR code unavailable. Use the button.'}}
+}
+
+function renderLogin(){
+ app.innerHTML=`<section class="pin"><h1>Owner sign in</h1><p class="muted">Sign in once on this tablet. After that, the admin side opens with your PIN.</p><form id="lf" style="text-align:left"><label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required><label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required><p class="err" aria-live="polite">${esc(S.err)}</p><button class="btn big" type="submit">Sign in</button></form></section>`;
+ $('#lf').addEventListener('submit',async e=>{e.preventDefault();S.err='';const b=e.target.querySelector('button');b.disabled=true;b.textContent='Signing in…';
+  const {error}=await sb.auth.signInWithPassword({email:$('#l-email').value.trim(),password:$('#l-pass').value});
+  if(error){S.err='That email and password didn\'t work.';render()}});
+}
+
+function renderPin(){
+ const setup=!S.pinHash||S.changing;
+ if(setup&&!S.pinStage)S.pinStage='new';
+ const title=setup?(S.pinStage==='confirm'?'Enter the PIN again':'Choose a 4-digit admin PIN'):'Enter admin PIN';
+ app.innerHTML=`<section class="pin"><h1>${title}</h1><p class="muted">${setup?'The owner uses this PIN to open the admin side on the tablet.':'Admin is for the studio owner.'}</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<S.pin.length?'on':''}"></i>`).join('')}</div><p class="err" aria-live="polite">${esc(S.err)}</p><div class="pad">${['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button data-k="${k}" aria-label="${k==='⌫'?'Delete digit':k}">${k}</button>`:'<span></span>').join('')}</div>${S.changing?'<p style="margin-top:16px"><button class="back" data-cancelpin>Cancel</button></p>':''}</section>`;
+}
+
+async function pinKey(k){
+ if(k==='⌫'){S.pin=S.pin.slice(0,-1);S.err='';return render()}
+ if(S.pin.length>=4)return;
+ S.pin+=k;S.err='';render();
+ if(S.pin.length<4)return;
+ const p=S.pin;S.pin='';
+ const setup=!S.pinHash||S.changing;
+ if(setup){
+  if(S.pinStage!=='confirm'){S.firstPin=p;S.pinStage='confirm';return render()}
+  if(p!==S.firstPin){S.pinStage='new';S.firstPin='';S.err="Those didn't match. Try again.";return render()}
+  try{const h=await hash(p);const {error}=await sb.from('admin_settings').upsert({id:1,pin_hash:h});if(error)throw error;S.pinHash=h;S.unlocked=true;S.changing=false;S.pinStage=null;S.firstPin='';touch();toast('PIN saved')}
+  catch(e){S.err='Could not save the PIN. Check the connection.'}
+  return render();
+ }
+ if(await hash(p)===S.pinHash){S.unlocked=true;touch()}else S.err='Wrong PIN';
+ render();
+}
+
+function renderAdmin(){
+ if(!S.authReady){app.innerHTML='<p class="loading">Loading…</p>';return}
+ if(!S.session)return renderLogin();
+ if(!S.isAdmin){app.innerHTML=`<section class="empty"><h1>This account isn't an admin</h1><p class="muted">Signed in as ${esc(S.session.user?.email||'')}. Ask for this email to be added as an admin, or sign in with the owner's account.</p><button class="btn" data-signout>Sign out</button></section>`;return}
+ if(!S.pinHash||!S.unlocked||S.changing)return renderPin();
+ if(S.hist)return S.trashView?renderTrash():renderHistory();
+ if(S.cur&&S.members.has(S.cur))return renderTally();
+ S.cur=null;
+ const all=members(),f=S.filter,ms=f==='all'?all:all.filter(m=>m.status===f);
+ const counts={active:0,frozen:0,canceled:0};all.forEach(m=>{counts[m.status]=(counts[m.status]||0)+1});
+ app.innerHTML=`<section class="bar"><div><h1>Unload the kiln</h1><p class="muted">Tap a member to tally their pieces.</p></div><div class="row"><button class="btn" data-add>Add member</button><button class="btn ghost" data-hist>Firing history</button><button class="btn ghost" data-csv="">Download CSV</button><button class="btn ghost" data-settings>Settings</button><button class="btn ghost" data-lock>Lock</button></div></section>
+ <div class="filters">${[['active','Active'],['frozen','Frozen'],['canceled','Canceled'],['all','All']].map(([k,t])=>`<button class="fl${f===k?' on':''}" data-f="${k}" aria-pressed="${f===k}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`).join('')}</div>
+ ${ms.length?`<div class="grid">${ms.map(m=>{const open=loadsFor(m.id).filter(l=>l.status==='open');return `<button class="tile" data-m="${esc(m.id)}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span><span class="sub">${open.length?`${pieces(open)} pieces · ${esc(money(sum(open)))} to invoice`:'Nothing to invoice'}</span></button>`}).join('')}</div>`
+ :`<div class="empty"><h2>${all.length?'No members with this status':'Add your first member'}</h2><p class="muted">${all.length?'Pick another filter above.':'Each member gets a panel here. Tap it while unloading to count their pieces.'}</p>${all.length?'':'<button class="btn" data-add>Add member</button>'}</div>`}`;
+}
+
+// One firing = one date. Within a firing, a member's loads are combined into one entry.
+function firings(){
+ const g=new Map();
+ for(const [id,l] of S.loads.entries()){const k=l.date||'';if(!g.has(k))g.set(k,new Map());const f=g.get(k);const r=f.get(l.memberId)||{memberId:l.memberId,small:0,large:0,amount:0,st:new Set(),ids:[],inv:true};r.ids.push(id);if(!(l.status==='invoiced'||l.invoicedOn))r.inv=false;r.small+=Number(l.small)||0;r.large+=Number(l.large)||0;r.amount+=Number(l.amount)||0;r.st.add(l.status);f.set(l.memberId,r)}
+ const nm=id=>String(S.members.get(id)?.name||'(removed)');
+ return [...g.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,f],i)=>({date,n:i+1,rows:[...f.values()].map(r=>({...r,name:nm(r.memberId),paid:!r.st.has('open')&&!r.st.has('invoiced'),status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>a.name.localeCompare(b.name))}));
+}
+
+function renderHistory(){
+ const hs=S.histStatus||'all';
+ const fs=firings().map(f=>({...f,rows:f.rows.filter(r=>hs==='all'||r.status===hs)})).filter(f=>f.rows.length).reverse();
+ const all=fs.flatMap(f=>f.rows),tot=all.reduce((a,r)=>a+r.amount,0),sm=all.reduce((a,r)=>a+r.small,0),lg=all.reduce((a,r)=>a+r.large,0);
+ app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Firing history</h1><p class="muted">Each date is one firing, newest first.</p></div></section>
+ <div class="filters">${[['all','All'],['open','Not invoiced'],['invoiced','Invoiced'],['paid','Paid']].map(([k,t])=>`<button class="fl${hs===k?' on':''}" data-hs="${k}" aria-pressed="${hs===k}">${t}</button>`).join('')}</div>
+ ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.large,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th><th class="n">Pieces under 5 in</th><th class="n">Pieces over 5 in</th><th class="n">Total billed</th><th>Status</th><th class="c">Payment received</th></tr></thead><tbody>${f.rows.map(r=>`<tr><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}">${esc(r.name)}</button>`:esc(r.name)}</td><td class="n">${r.small}</td><td class="n">${r.large}</td><td class="n amt">${esc(money(r.amount))}</td><td><span class="st st-${r.status}">${stLabel[r.status]}</span></td><td class="c"><input type="checkbox" class="chk" data-pay="${esc(r.ids.join(','))}"${r.paid?' checked':''} aria-label="Payment received from ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td class="n">${f.rows.reduce((a,r)=>a+r.small,0)}</td><td class="n">${f.rows.reduce((a,r)=>a+r.large,0)}</td><td class="n">${esc(money(amt))}</td><td></td><td></td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
+ <div class="row" style="margin-top:28px"><button class="btn ghost" data-csv="">Download CSV of all firings</button><button class="btn ghost" data-trash>Recently deleted${S.trash.size?` (${new Set([...S.trash.values()].map(l=>l.date)).size})`:''}</button></div>`;
+}
+
+function delFiringSheet(date){
+ const rows=[...S.loads.values()].filter(l=>(l.date||'')===date);
+ const names=[...new Set(rows.map(l=>S.members.get(l.memberId)?.name||'(removed)'))];
+ openSheet(`<div class="sh-h"><h2>Delete firing ${esc(date?date.replace(/-/g,'/'):'with no date')}?</h2><button class="x" data-close aria-label="Close">×</button></div><p>This removes ${rows.length?`the entries for ${esc(names.join(', '))}`:'this firing'} from every screen. It stays in <b>Recently deleted</b> for 30 days, where you can restore it.</p><div class="row" style="margin-top:14px"><button class="btn" data-dodel="${esc(date)}">Delete firing</button><button class="btn ghost" data-close>Cancel</button></div>`);
+}
+const TRASH_DAYS=30;
+let purging=false;
+async function purgeOld(){
+ if(purging)return;purging=true;const cut=Date.now()-TRASH_DAYS*864e5;
+ for(const [id,l] of S.trash){if(l.deletedAt<cut){try{await S.db.doc('loads/'+id).delete()}catch(e){}}}
+ purging=false;
+}
+function renderTrash(){
+ purgeOld();
+ const g=new Map();
+ for(const [id,l] of S.trash){const k=(l.date||'')+'|'+l.deletedAt;const f=g.get(k)||{date:l.date||'',at:l.deletedAt,rows:new Map(),ids:[]};f.ids.push(id);const r=f.rows.get(l.memberId)||{name:S.members.get(l.memberId)?.name||'(removed)',small:0,large:0,amount:0};r.small+=Number(l.small)||0;r.large+=Number(l.large)||0;r.amount+=Number(l.amount)||0;f.rows.set(l.memberId,r);g.set(k,f)}
+ const fs=[...g.values()].sort((a,b)=>b.at-a.at);
+ const left=at=>Math.max(0,Math.ceil((at+TRASH_DAYS*864e5-Date.now())/864e5));
+ app.innerHTML=`<section class="bar"><div><button class="back" data-trashback>← Firing history</button><h1>Recently deleted</h1><p class="muted">Deleted firings stay here for ${TRASH_DAYS} days, then they're removed for good.</p></div></section>
+ ${fs.length?`<div class="days">${fs.map(f=>{const ids=esc(f.ids.join(','));return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">Deleted ${esc(new Date(f.at).toLocaleDateString('en-US',{month:'short',day:'numeric'}))} · ${left(f.at)} day${left(f.at)===1?'':'s'} left</span></div><div class="row"><button class="sm" data-restore="${ids}">Restore</button><button class="sm ghost" data-purge="${ids}">Delete forever</button></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th><th class="n">Pieces under 5 in</th><th class="n">Pieces over 5 in</th><th class="n">Total billed</th></tr></thead><tbody>${[...f.rows.values()].map(r=>`<tr><td class="who">${esc(r.name)}</td><td class="n">${r.small}</td><td class="n">${r.large}</td><td class="n amt">${esc(money(r.amount))}</td></tr>`).join('')}</tbody></table></div></article>`}).join('')}</div>`:'<div class="empty"><h2>Nothing here</h2><p class="muted">Firings you delete show up here for 30 days.</p></div>'}`;
+}
+
+function renderTally(){
+ const id=S.cur,m=S.members.get(id),p=prices(),t=S.tally,ls=loadsFor(id),open=ls.filter(l=>l.status==='open');
+ const total=t.small*p.small+t.large*p.large,n=t.small+t.large;
+ app.innerHTML=`<section class="bar"><div><button class="back" data-back>← ${S.backTo==='hist'?'Firing history':'All members'}</button><h1>${esc(m.name)}</h1><p class="muted">${esc(m.email||'No email on file')} · <span class="cap">${esc(m.status||'active')}</span></p></div><div class="row"><button class="btn ghost" data-edit>Edit member</button></div></section>
+ <section class="tally">
+ ${[['small','Under 5 inches',p.small],['large','Over 5 inches',p.large]].map(([k,lab,pr])=>`<div class="ctr"><div class="ctr-h"><h2>${lab}</h2><span>${esc(money(pr))} each</span></div><div class="ctr-b"><button class="pm" data-dec="${k}" aria-label="Remove one, ${lab}">−</button><output aria-live="polite">${t[k]}</output><button class="pm plus" data-inc="${k}" aria-label="Add one, ${lab}">+</button></div></div>`).join('')}
+ <div class="sumbox"><span class="muted">This load · ${n} piece${n===1?'':'s'}</span><b>${esc(money(total))}</b><label for="ldate">Date unloaded</label><input type="date" id="ldate" value="${esc(t.date)}"><button class="btn big" data-save${n&&!S.saving?'':' disabled'}>Save load</button></div>
+ </section>
+ <section class="prof"><div class="bar"><div><h2>To invoice: ${esc(money(sum(open)))}</h2><p class="muted">${pieces(open)} pieces not invoiced yet · ${esc(money(sum(ls,['open','invoiced'])))} owed in total</p></div><button class="btn" data-inv${ls.some(l=>l.status!=='paid')?'':' disabled'}>Invoice all unpaid</button></div>${histTable(ls,true)}</section>`;
+}
+
+async function saveLoad(){
+ const t=S.tally,p=prices(),n=t.small+t.large;if(!n||S.saving)return;
+ const amount=t.small*p.small+t.large*p.large,name=S.members.get(S.cur)?.name||'';
+ S.saving=true;
+ const date=t.date||today();
+ const ex=[...S.loads.entries()].find(([,l])=>l.memberId===S.cur&&l.date===date&&l.status==='open');
+ try{if(ex){const [eid,l]=ex;await S.db.doc('loads/'+eid).update({small:(Number(l.small)||0)+t.small,large:(Number(l.large)||0)+t.large,amount:(Number(l.amount)||0)+amount,priceSmall:p.small,priceLarge:p.large})}else await S.db.doc('loads/'+uid()).set({memberId:S.cur,date,small:t.small,large:t.large,priceSmall:p.small,priceLarge:p.large,amount,status:'open',createdAt:Date.now()});S.tally={small:0,large:0,date:today()};toast(`Saved ${money(amount)} for ${name}`)}
+ catch(e){toast('Could not save. Try again.')}
+ S.saving=false;render();
+}
+
+function invoiceSheet(date){
+ const m=S.members.get(S.cur);if(!m)return;
+ const open=loadsFor(S.cur).filter(l=>(l.status==='open'||l.status==='invoiced')&&(date==null||l.date===date)).reverse(),total=sum(open);
+ if(!open.length)return;
+ const byDate=new Map();
+ for(const l of open){const k=l.date||'';const g=byDate.get(k)||{small:0,large:0,ps:Number(l.priceSmall)||0,pl:Number(l.priceLarge)||0,as:0,al:0};const sm=Number(l.small)||0,lg=Number(l.large)||0;g.small+=sm;g.large+=lg;g.as+=sm*(Number(l.priceSmall)||0);g.al+=lg*(Number(l.priceLarge)||0);byDate.set(k,g)}
+ const blocks=[...byDate.entries()].sort((x,y)=>x[0].localeCompare(y[0])).map(([dt,g])=>[dt?dt.replace(/-/g,'/'):'No date',g.small?`${g.small} piece${g.small===1?'':'s'} under 5 inch x ${money(g.ps)} = ${money(g.as)}`:'',g.large?`${g.large} piece${g.large===1?'':'s'} over 5 inch x ${money(g.pl)} = ${money(g.al)}`:''].filter(Boolean).join('\n'));
+ const subj=`Forms firing invoice: ${money(total)}`;
+ const payNote=`${[...byDate.keys()].filter(Boolean).sort().map(d=>d.replace(/-/g,'/')).join(', ')} ${FUN[Math.floor(Math.random()*FUN.length)]}`.trim();
+ const payUrl=`https://venmo.com/${VENMO}?txn=pay&amount=${(Math.round(total*100)/100).toFixed(2)}&note=${encodeURIComponent(payNote)}`;
+ const body=`Hi ${String(m.name).trim().split(/\s+/)[0]},\n\nHere are your firing charges from Forms:\n\n${blocks.join('\n\n')}${blocks.length>1?'\n\n':'\n'}Total due: ${money(total)}\n\nPlease send payment via venmo to @Felicia-Grajeda\nTap to pay: ${payUrl}\n\nThank you and happy glazing!\n\n-Forms management`;
+ const html='<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">'+body.split('\n').map(line=>line.startsWith('Tap to pay: ')?`<a href="${esc(payUrl)}" style="color:#3d95ce;font-weight:bold">Pay now on Venmo</a>`:esc(line)).join('<br>')+'</div>';
+ S.inv={subj,body,html,ids:open.map(l=>l.id),to:m.email||''};
+ const href=`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(m.email||'')}&su=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+ openSheet(`<div class="sh-h"><h2>Invoice ${esc(m.name)}</h2><button class="x" data-close aria-label="Close">×</button></div>
+ <p><b>To:</b> ${esc(m.email||'No email on file. Add one with Edit member.')}</p><p><b>Subject:</b> ${esc(subj)}</p><pre class="mail">${esc(body)}</pre>
+ <div class="row"><a class="btn" href="${esc(href)}" target="_blank" rel="noopener">Open in Gmail</a><button class="btn ghost" data-copyhtml>Copy text</button></div>
+ <p class="muted" style="margin-top:12px">Open in Gmail drafts the whole email in the browser. Copy text is a backup for other email apps. Once it's sent, mark these charges as invoiced.</p>
+ <button class="btn big" data-markinv>Mark ${byDate.size===1?'this firing':byDate.size+' firings'} as invoiced</button>`);
+}
+
+async function markInvoiced(){
+ const ids=S.inv?.ids||[];let bad=0;
+ for(const id of ids){try{await S.db.doc('loads/'+id).update({status:'invoiced',invoicedOn:today()})}catch(e){bad++}}
+ closeSheet();toast(bad?`${bad} could not be updated. Try again.`:'Marked as invoiced');
+}
+
+async function setStatus(id,status){
+ try{await S.db.doc('loads/'+id).update(status==='paid'?{status,paidOn:today()}:{status})}catch(e){toast('Could not update. Try again.')}
+}
+
+async function setPaid(el){
+ touch();const ids=String(el.dataset.pay).split(',').filter(Boolean),on=el.checked;el.disabled=true;let bad=0;
+ for(const id of ids){const l=S.loads.get(id);if(!l)continue;const st=on?'paid':(l.invoicedOn?'invoiced':'open');if(l.status===st)continue;try{await S.db.doc('loads/'+id).update(on?{status:st,paidOn:today()}:{status:st})}catch(e){bad++}}
+ el.disabled=false;if(bad){toast('Could not update. Try again.');render()}else toast(on?'Marked as paid':'Marked as unpaid');
+}
+
+function memberForm(id){
+ const m=id?S.members.get(id):{name:'',email:'',status:'active'};if(!m)return;
+ openSheet(`<div class="sh-h"><h2>${id?'Edit member':'Add member'}</h2><button class="x" data-close aria-label="Close">×</button></div><form id="mf"><label for="f-name">Name</label><input id="f-name" required value="${esc(m.name)}" autocomplete="off"><label for="f-email">Email</label><input id="f-email" type="email" value="${esc(m.email)}" autocomplete="off"><label for="f-status">Status</label><select id="f-status">${['active','frozen','canceled'].map(s=>`<option value="${s}"${(m.status||'active')===s?' selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('')}</select><button class="btn big" type="submit">${id?'Save changes':'Add member'}</button></form>`);
+ $('#mf').addEventListener('submit',async e=>{
+  e.preventDefault();const d={name:$('#f-name').value.trim(),email:$('#f-email').value.trim(),status:$('#f-status').value};if(!d.name)return;
+  try{if(id)await S.db.doc('members/'+id).update(d);else await S.db.doc('members/'+uid()).set({...d,createdAt:Date.now()});closeSheet();toast(id?'Saved':`${d.name} added`)}
+  catch(err){toast('Could not save. Try again.')}
+ });
+}
+
+function settingsSheet(){
+ const p=prices();
+ openSheet(`<div class="sh-h"><h2>Settings</h2><button class="x" data-close aria-label="Close">×</button></div><form id="sf"><label for="s-small">Price per piece under 5 inches ($)</label><input id="s-small" type="number" min="0" step="0.5" inputmode="decimal" value="${p.small}"><label for="s-large">Price per piece over 5 inches ($)</label><input id="s-large" type="number" min="0" step="0.5" inputmode="decimal" value="${p.large}"><p class="muted" style="margin-top:8px">New prices apply to loads saved from now on.</p><button class="btn big" type="submit">Save prices</button></form><hr><div class="row"><button class="btn ghost" data-chpin>Change admin PIN</button><button class="btn ghost" data-signout>Sign out of this tablet</button></div>`);
+ $('#sf').addEventListener('submit',async e=>{
+  e.preventDefault();const a=Number($('#s-small').value),c=Number($('#s-large').value);if(!(a>=0&&c>=0))return;
+  try{await S.db.doc('settings/main').update({priceSmall:a,priceLarge:c});closeSheet();toast('Prices saved')}catch(err){toast('Could not save. Try again.')}
+ });
+}
+
+async function exportCsv(b,date){
+ const fs=firings().filter(f=>!date||f.date===date);
+ if(!fs.length){toast('No firings to download yet.');return}
+ const H=['Date of firing','Member name','Number of pieces under 5 inch','Number of pieces over 5 inch','Total amount invoiced','Payment received'];
+ const q=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const rows=fs.flatMap(f=>f.rows.map(r=>[f.date.replace(/-/g,'/'),r.name,r.small,r.large,(Math.round(r.amount*100)/100).toFixed(2),r.paid?'Yes':'No']));
+ const csv='﻿'+[H,...rows].map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';
+ const name=date?`forms-firing-${date}.csv`:`forms-all-firings-${today()}.csv`;
+ const old=b.textContent;b.disabled=true;
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('CSV downloaded')}catch(e){toast('Could not save the CSV.')}
+ b.textContent=old;b.disabled=false;
+}
+
+function render(){
+ const v=location.hash==='#admin'?'admin':'members';
+ $('#navM').classList.toggle('on',v==='members');$('#navA').classList.toggle('on',v==='admin');
+ const ready=S.db&&S.ready.m&&S.ready.l;
+ if(!ready){app.innerHTML=S.fail?`<section class="empty"><h1>Can't reach the studio data</h1><p class="muted">Check that this tablet is online, then reload the page.</p></section>`:'<p class="loading">Loading studio data…</p>';return}
+ v==='admin'?renderAdmin():renderMembers();
+}
+
+document.addEventListener('click',async e=>{
+ for(const m of document.querySelectorAll('details.more[open]'))if(!m.contains(e.target))m.removeAttribute('open');
+ if(e.target===sheet)return closeSheet();
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;touch();
+ b.closest('details.more')?.removeAttribute('open');
+ if('close' in d)return closeSheet();
+ if(d.mv)return memberSheet(d.mv);
+ if(d.k)return pinKey(d.k);
+ if('cancelpin' in d){S.changing=false;S.pinStage=null;S.pin='';S.err='';return render()}
+ if(d.f){S.filter=d.f;return render()}
+ if(d.hs){S.histStatus=d.hs;return render()}
+ if(d.goto){S.hist=false;S.backTo='hist';S.cur=d.goto;S.tally={small:0,large:0,date:today()};render();scrollTo(0,0);return}
+ if(d.m){S.backTo=null;S.cur=d.m;S.tally={small:0,large:0,date:today()};render();scrollTo(0,0);return}
+ if('back' in d){if(S.tally.small+S.tally.large&&!('armed' in d)){d.armed='1';b.textContent='Unsaved pieces. Tap again to discard';return}S.cur=null;S.tally={small:0,large:0,date:today()};if(S.backTo==='hist')S.hist=true;S.backTo=null;render();scrollTo(0,0);return}
+ if(d.inc){S.tally[d.inc]++;return render()}
+ if(d.dec){S.tally[d.dec]=Math.max(0,S.tally[d.dec]-1);return render()}
+ if('save' in d)return saveLoad();
+ if('add' in d)return memberForm(null);
+ if('edit' in d)return memberForm(S.cur);
+ if('csv' in d)return exportCsv(b,d.csv);
+ if('hist' in d){S.hist=true;S.cur=null;render();scrollTo(0,0);return}
+ if('trash' in d){S.trashView=true;render();scrollTo(0,0);return}
+ if('trashback' in d){S.trashView=false;render();scrollTo(0,0);return}
+ if('delfiring' in d){b.closest('details')?.removeAttribute('open');return delFiringSheet(d.delfiring)}
+ if('dodel' in d){const at=Date.now(),ids=[...S.loads.entries()].filter(([,l])=>(l.date||'')===d.dodel).map(([id])=>id);let bad=0;for(const id of ids){try{await S.db.doc('loads/'+id).update({deletedAt:at})}catch(e){bad++}}closeSheet();toast(bad?'Some entries could not be deleted. Try again.':'Firing moved to Recently deleted');return}
+ if(d.restore){let bad=0;for(const id of d.restore.split(',')){try{await S.db.doc('loads/'+id).update({deletedAt:null})}catch(e){bad++}}toast(bad?'Could not restore. Try again.':'Firing restored');return}
+ if(d.purge){if(!('armed' in d)){d.armed='1';b.textContent='Tap again to delete forever';return}let bad=0;for(const id of d.purge.split(',')){try{await S.db.doc('loads/'+id).delete()}catch(e){bad++}}toast(bad?'Could not delete. Try again.':'Deleted forever');return}
+ if('histback' in d){S.hist=false;render();scrollTo(0,0);return}
+ if('settings' in d)return settingsSheet();
+ if('lock' in d){S.unlocked=false;S.cur=null;S.hist=false;S.trashView=false;return render()}
+ if('inv' in d)return invoiceSheet(null);
+ if('invone' in d)return invoiceSheet(d.invone);
+ if('copyhtml' in d){try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([S.inv.html],{type:'text/html'}),'text/plain':new Blob([S.inv.body],{type:'text/plain'})})]);toast('Copied')}catch(err){try{await navigator.clipboard.writeText(S.inv.body);toast('Copied as plain text (link shows as a web address)')}catch(e2){toast('Copy failed. Select the text instead.')}}return}
+ if('copy' in d){try{await navigator.clipboard.writeText(`To: ${S.inv.to}\nSubject: ${S.inv.subj}\n\n${S.inv.body}`);toast('Copied')}catch(err){toast('Copy failed. Select the text instead.')}return}
+ if('markinv' in d)return markInvoiced();
+ if(d.uninv){let bad=0;for(const id of d.uninv.split(',')){const l=S.loads.get(id);if(l?.status!=='invoiced')continue;try{await S.db.doc('loads/'+id).update({status:'open',invoicedOn:null})}catch(e){bad++}}toast(bad?'Could not update. Try again.':'Back to not invoiced');return}
+ if(d.paid){for(const id of d.paid.split(','))await setStatus(id,'paid');return}
+ if(d.unpaid){for(const id of d.unpaid.split(',')){const l=S.loads.get(id);await setStatus(id,l?.invoicedOn?'invoiced':'open')}return}
+ if(d.del){if(!('armed' in d)){d.armed='1';b.textContent='Tap again to delete';return}try{const at=Date.now();for(const id of d.del.split(','))await S.db.doc('loads/'+id).update({deletedAt:at});toast('Moved to Recently deleted')}catch(err){toast('Could not delete. Try again.')}return}
+ if('signout' in d){closeSheet();await sb.auth.signOut();return}
+ if('chpin' in d){closeSheet();S.changing=true;S.pinStage='new';S.pin='';S.err='';return render()}
+});
+document.addEventListener('change',e=>{if(e.target.id==='ldate')S.tally.date=e.target.value||today();if(e.target.dataset?.pay!=null)setPaid(e.target);});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!sheet.hidden)return closeSheet();
+ if(!app.querySelector('.pin')||!sheet.hidden)return;
+ if(/^\d$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace')pinKey('⌫');
+});
+addEventListener('hashchange',()=>{closeSheet();render()});
+setInterval(()=>{if(S.unlocked&&Date.now()-S.last>LOCK_MS){S.unlocked=false;S.cur=null;S.hist=false;closeSheet();render()}},30000);
+
+// ---------- Supabase data layer ----------
+const CFG=window.FORMS_CONFIG||{};
+const sb=(window.supabase&&CFG.supabaseUrl&&CFG.supabaseAnonKey)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
+const COLS={members:{name:'name',email:'email',status:'status',createdAt:'created_at'},loads:{memberId:'member_id',date:'date',small:'small',large:'large',priceSmall:'price_small',priceLarge:'price_large',amount:'amount',status:'status',invoicedOn:'invoiced_on',paidOn:'paid_on',deletedAt:'deleted_at',createdAt:'created_at'},settings:{priceSmall:'price_small',priceLarge:'price_large'}};
+const TIME=new Set(['createdAt','deletedAt']),NUM=new Set(['small','large','priceSmall','priceLarge','amount']);
+const toRow=(t,o)=>{const r={};for(const [k,v] of Object.entries(o)){const c=COLS[t][k];if(c)r[c]=TIME.has(k)&&typeof v==='number'?new Date(v).toISOString():v}return r};
+const fromRow=(t,r)=>{const o={};for(const [k,c] of Object.entries(COLS[t]))if(c in r){let v=r[c];if(TIME.has(k)&&v)v=Date.parse(v);else if(NUM.has(k)&&v!=null)v=Number(v);o[k]=v}return o};
+let rt=null;
+function later(){clearTimeout(rt);rt=setTimeout(()=>refresh().catch(()=>{}),150)}
+const chk=({error})=>{if(error)throw error};
+const db={doc(path){const [t,id]=path.split('/');const table=t==='settings'?'settings':t,key=t==='settings'?1:id;return{
+ async set(o){chk(await sb.from(table).upsert({id:key,...toRow(t,o)}));later()},
+ async update(o){chk(await sb.from(table).update(toRow(t,o)).eq('id',key));later()},
+ async delete(){chk(await sb.from(table).delete().eq('id',key));later()}}}};
+async function refresh(){
+ const [m,l,st]=await Promise.all([S.isAdmin?sb.from('members').select('*'):sb.from('member_directory').select('*'),sb.from('loads').select('*'),sb.from('settings').select('*').eq('id',1).maybeSingle()]);
+ if(m.error||l.error)throw m.error||l.error;
+ S.members=new Map(m.data.map(r=>[r.id,fromRow('members',r)]));
+ const all=l.data.map(r=>[r.id,fromRow('loads',r)]);
+ S.loads=new Map(all.filter(([,v])=>!v.deletedAt));S.trash=new Map(all.filter(([,v])=>v.deletedAt));
+ S.settings=st.data?fromRow('settings',st.data):{priceSmall:5,priceLarge:10};
+ S.ready.m=S.ready.l=true;S.fail=false;
+ render();
+}
+async function onAuth(session){
+ S.session=session||null;S.isAdmin=false;S.pinHash=null;
+ if(S.session){const r=await sb.rpc('is_admin');S.isAdmin=r.data===true;if(S.isAdmin){const p=await sb.from('admin_settings').select('pin_hash').eq('id',1).maybeSingle();S.pinHash=p.data?.pin_hash||null}}
+ else{S.unlocked=false;S.cur=null;S.hist=false;S.trashView=false}
+ S.authReady=true;S.err='';
+ try{await refresh()}catch(e){S.fail=true;render()}
+}
+
+render();
+if(!sb){S.fail=true;app.innerHTML='<section class="empty"><h1>Almost ready</h1><p class="muted">Add the Supabase project URL and anon key to config.js to connect this tracker to its data.</p></section>'}
+else{
+ S.db=db;
+ sb.auth.getSession().then(({data})=>onAuth(data.session));
+ sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')onAuth(session)});
+ try{sb.channel('forms-db').on('postgres_changes',{event:'*',schema:'public'},later).subscribe()}catch(e){}
+ setInterval(later,30000);
+ addEventListener('visibilitychange',()=>{if(!document.hidden)later()});
+ setTimeout(()=>{if(!(S.ready.m&&S.ready.l)){S.fail=true;render()}},12000);
+}
+}
+</script>
+</body></html>
