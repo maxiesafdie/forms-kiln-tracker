@@ -26,8 +26,14 @@ drop policy if exists "admin full access" on public.members;
 create policy "admin full access" on public.members for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
+-- Signed-out visitors may read names and statuses only, never emails.
+revoke select on public.members from anon;
+grant select (id, name, status) on public.members to anon;
+drop policy if exists "public names" on public.members;
+create policy "public names" on public.members for select to anon using (true);
+
 -- Public list of members without emails, for the members screen.
-create or replace view public.member_directory as
+create or replace view public.member_directory with (security_invoker = true) as
   select id, name, status from public.members;
 grant select on public.member_directory to anon, authenticated;
 
@@ -79,6 +85,12 @@ alter table public.admin_settings enable row level security;
 drop policy if exists "admin only" on public.admin_settings;
 create policy "admin only" on public.admin_settings for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
+
+-- Table privileges (newer Supabase projects don't grant these by default)
+grant usage on schema public to anon, authenticated;
+grant select on public.loads, public.settings to anon, authenticated;
+grant select, insert, update, delete on public.members, public.loads, public.admin_settings to authenticated;
+grant update on public.settings to authenticated;
 
 -- Live updates between devices
 do $$ begin
