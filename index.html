@@ -131,7 +131,8 @@ const fmtDate=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y)retur
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const stLabel={open:'Not invoiced',invoiced:'Invoiced',paid:'Paid'};
 const LOCK_MS=15*60*1000;
-const S={db:null,pinHash:null,session:null,isAdmin:false,authReady:false,fail:false,members:new Map(),loads:new Map(),settings:null,settingsReady:false,ready:{m:false,l:false},unlocked:false,changing:false,cur:null,filter:'active',pin:'',pinStage:null,firstPin:'',err:'',tally:{small:0,medium:0,large:0,custom:[],date:today()},hist:false,histStatus:'all',trash:new Map(),trashView:false,saving:false,inv:null,last:Date.now()};
+const STATS=['active','admin','frozen','canceled'];
+const S={db:null,pinHash:null,session:null,isAdmin:false,authReady:false,fail:false,members:new Map(),loads:new Map(),settings:null,settingsReady:false,ready:{m:false,l:false},unlocked:false,changing:false,cur:null,filter:new Set(['active']),pin:'',pinStage:null,firstPin:'',err:'',tally:{small:0,medium:0,large:0,custom:[],date:today()},hist:false,histStatus:'all',trash:new Map(),trashView:false,saving:false,inv:null,last:Date.now()};
 
 const TIERS=[{k:'small',pk:'priceSmall',lab:'Under 5 in',long:'under 5 inch',title:'Under 5 inches',def:5},{k:'medium',pk:'priceMedium',lab:'5–10 in',long:'5-10 inch',title:'5 to 10 inches',def:10},{k:'large',pk:'priceLarge',lab:'10–15 in',long:'10-15 inch',title:'10 to 15 inches',def:15}];
 const prices=()=>Object.fromEntries(TIERS.map(t=>[t.k,Number(S.settings?.[t.pk]??t.def)]));
@@ -235,12 +236,12 @@ function renderAdmin(){
  if(S.hist)return S.trashView?renderTrash():renderHistory();
  if(S.cur&&S.members.has(S.cur))return renderTally();
  S.cur=null;
- const all=members(),f=S.filter,ms=f==='all'?all:all.filter(m=>m.status===f);
+ const all=members(),f=S.filter,ms=all.filter(m=>f.has(m.status)),allOn=STATS.every(k=>f.has(k));
  const counts={active:0,frozen:0,admin:0,canceled:0};all.forEach(m=>{counts[m.status]=(counts[m.status]||0)+1});
  app.innerHTML=`<section class="bar"><div><h1>Unload the kiln</h1><p class="muted">Tap a member to tally their pieces.</p></div><div class="row"><button class="btn" data-add>Add member</button><button class="btn ghost" data-hist>Firing history</button><button class="btn ghost" data-csv="">Download CSV</button><button class="btn ghost" data-settings>Settings</button><button class="btn ghost" data-lock>Lock</button></div></section>
- <div class="filters">${[['active','Active'],['frozen','Frozen'],['admin','Admin'],['canceled','Canceled'],['all','All']].map(([k,t])=>`<button class="fl${f===k?' on':''}" data-f="${k}" aria-pressed="${f===k}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`).join('')}</div>
+ <div class="filters">${[['active','Active'],['admin','Admin'],['frozen','Frozen'],['canceled','Canceled'],['all','All']].map(([k,t])=>{const on=k==='all'?allOn:f.has(k);return `<button class="fl${on?' on':''}" data-f="${k}" aria-pressed="${on}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`}).join('')}</div>
  ${ms.length?`<div class="grid">${ms.map(m=>{const open=loadsFor(m.id).filter(l=>l.status==='open');return `<button class="tile" data-m="${esc(m.id)}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span><span class="sub">${open.length?`${pieces(open)} pieces · ${esc(money(sum(open)))} to invoice`:'Nothing to invoice'}</span></button>`}).join('')}</div>`
- :`<div class="empty"><h2>${all.length?'No members with this status':'Add your first member'}</h2><p class="muted">${all.length?'Pick another filter above.':'Each member gets a panel here. Tap it while unloading to count their pieces.'}</p>${all.length?'':'<button class="btn" data-add>Add member</button>'}</div>`}`;
+ :`<div class="empty"><h2>${all.length?(S.filter.size?'No members with these statuses':'No statuses selected'):'Add your first member'}</h2><p class="muted">${all.length?'Tap a status above to show those members.':'Each member gets a panel here. Tap it while unloading to count their pieces.'}</p>${all.length?'':'<button class="btn" data-add>Add member</button>'}</div>`}`;
 }
 
 // One firing = one date. Within a firing, a member's loads are combined into one entry.
@@ -394,7 +395,7 @@ document.addEventListener('click',async e=>{
  if(d.mv)return memberSheet(d.mv);
  if(d.k)return pinKey(d.k);
  if('cancelpin' in d){S.changing=false;S.pinStage=null;S.pin='';S.err='';return render()}
- if(d.f){S.filter=d.f;return render()}
+ if(d.f){const f=S.filter;if(d.f==='all'){if(STATS.every(k=>f.has(k)))f.clear();else STATS.forEach(k=>f.add(k))}else if(f.has(d.f))f.delete(d.f);else f.add(d.f);return render()}
  if(d.hs){S.histStatus=d.hs;return render()}
  if(d.goto){S.hist=false;S.backTo='hist';S.cur=d.goto;S.tally=newTally();render();scrollTo(0,0);return}
  if(d.m){S.backTo=null;S.cur=d.m;S.tally=newTally();render();scrollTo(0,0);return}
