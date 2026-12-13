@@ -194,7 +194,7 @@ function renderPin(){
  const setup=!S.pinHash||S.changing;
  if(setup&&!S.pinStage)S.pinStage='new';
  const title=setup?(S.pinStage==='confirm'?'Enter the PIN again':'Choose a 4-digit admin PIN'):'Enter admin PIN';
- app.innerHTML=`<section class="pin"><h1>${title}</h1><p class="muted">${setup?'The owner uses this PIN to open the admin side on the tablet.':'Admin is for the studio owner.'}</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<S.pin.length?'on':''}"></i>`).join('')}</div><p class="err" aria-live="polite">${esc(S.err)}</p><div class="pad">${['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button data-k="${k}" aria-label="${k==='⌫'?'Delete digit':k}">${k}</button>`:'<span></span>').join('')}</div>${S.changing?'<p style="margin-top:16px"><button class="back" data-cancelpin>Cancel</button></p>':''}</section>`;
+ app.innerHTML=`<section class="pin"><h1>${title}</h1><p class="muted">${setup?'The owner uses this PIN to open the admin side on the tablet.':'Admin is for the studio owner.'}</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<S.pin.length?'on':''}"></i>`).join('')}</div><p class="err" aria-live="polite">${esc(S.err)}</p><div class="pad">${['1','2','3','4','5','6','7','8','9','','0','⌫'].map(k=>k?`<button data-k="${k}" aria-label="${k==='⌫'?'Delete digit':k}">${k}</button>`:'<span></span>').join('')}</div>${S.changing?'<p style="margin-top:16px"><button class="back" data-cancelpin>Cancel</button></p>':(setup?'':'<p style="margin-top:16px"><button class="back" data-forgotpin>Forgot PIN?</button></p>')}</section>`;
 }
 
 async function pinKey(k){
@@ -409,6 +409,8 @@ document.addEventListener('click',async e=>{
  if(d.paid){for(const id of d.paid.split(','))await setStatus(id,'paid');return}
  if(d.unpaid){for(const id of d.unpaid.split(',')){const l=S.loads.get(id);await setStatus(id,l?.invoicedOn?'invoiced':'open')}return}
  if(d.del){if(!('armed' in d)){d.armed='1';b.textContent='Tap again to delete';return}try{const at=Date.now();for(const id of d.del.split(','))await S.db.doc('loads/'+id).update({deletedAt:at});toast('Moved to Recently deleted')}catch(err){toast('Could not delete. Try again.')}return}
+ if('forgotpin' in d){const em=S.session?.user?.email||'';openSheet(`<div class="sh-h"><h2>Reset the PIN</h2><button class="x" data-close aria-label="Close">×</button></div><p>Enter the owner password for ${esc(em)} to choose a new PIN.</p><form id="fp"><label for="fp-pass">Password</label><input id="fp-pass" type="password" autocomplete="current-password" required><p class="err" id="fp-err" aria-live="polite"></p><button class="btn big" type="submit">Continue</button></form>`);
+  $('#fp').addEventListener('submit',async ev=>{ev.preventDefault();const {error}=await sb.auth.signInWithPassword({email:em,password:$('#fp-pass').value});if(error){$('#fp-err').textContent='That password didn\'t work.';return}closeSheet();S.changing=true;S.pinStage='new';S.pin='';S.err='';render()});return}
  if('signout' in d){closeSheet();await sb.auth.signOut();return}
  if('chpin' in d){closeSheet();S.changing=true;S.pinStage='new';S.pin='';S.err='';return render()}
 });
