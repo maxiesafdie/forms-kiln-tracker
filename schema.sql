@@ -18,7 +18,7 @@ create table if not exists public.members (
   id text primary key,
   name text not null,
   email text,
-  status text not null default 'active' check (status in ('active', 'frozen', 'canceled')),
+  status text not null default 'active' check (status in ('active', 'frozen', 'canceled', 'admin')),
   created_at timestamptz not null default now()
 );
 alter table public.members enable row level security;

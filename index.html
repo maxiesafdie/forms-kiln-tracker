@@ -224,9 +224,9 @@ function renderAdmin(){
  if(S.cur&&S.members.has(S.cur))return renderTally();
  S.cur=null;
  const all=members(),f=S.filter,ms=f==='all'?all:all.filter(m=>m.status===f);
- const counts={active:0,frozen:0,canceled:0};all.forEach(m=>{counts[m.status]=(counts[m.status]||0)+1});
+ const counts={active:0,frozen:0,admin:0,canceled:0};all.forEach(m=>{counts[m.status]=(counts[m.status]||0)+1});
  app.innerHTML=`<section class="bar"><div><h1>Unload the kiln</h1><p class="muted">Tap a member to tally their pieces.</p></div><div class="row"><button class="btn" data-add>Add member</button><button class="btn ghost" data-hist>Firing history</button><button class="btn ghost" data-csv="">Download CSV</button><button class="btn ghost" data-settings>Settings</button><button class="btn ghost" data-lock>Lock</button></div></section>
- <div class="filters">${[['active','Active'],['frozen','Frozen'],['canceled','Canceled'],['all','All']].map(([k,t])=>`<button class="fl${f===k?' on':''}" data-f="${k}" aria-pressed="${f===k}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`).join('')}</div>
+ <div class="filters">${[['active','Active'],['frozen','Frozen'],['admin','Admin'],['canceled','Canceled'],['all','All']].map(([k,t])=>`<button class="fl${f===k?' on':''}" data-f="${k}" aria-pressed="${f===k}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`).join('')}</div>
  ${ms.length?`<div class="grid">${ms.map(m=>{const open=loadsFor(m.id).filter(l=>l.status==='open');return `<button class="tile" data-m="${esc(m.id)}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span><span class="sub">${open.length?`${pieces(open)} pieces · ${esc(money(sum(open)))} to invoice`:'Nothing to invoice'}</span></button>`}).join('')}</div>`
  :`<div class="empty"><h2>${all.length?'No members with this status':'Add your first member'}</h2><p class="muted">${all.length?'Pick another filter above.':'Each member gets a panel here. Tap it while unloading to count their pieces.'}</p>${all.length?'':'<button class="btn" data-add>Add member</button>'}</div>`}`;
 }
@@ -332,7 +332,7 @@ async function setPaid(el){
 
 function memberForm(id){
  const m=id?S.members.get(id):{name:'',email:'',status:'active'};if(!m)return;
- openSheet(`<div class="sh-h"><h2>${id?'Edit member':'Add member'}</h2><button class="x" data-close aria-label="Close">×</button></div><form id="mf"><label for="f-name">Name</label><input id="f-name" required value="${esc(m.name)}" autocomplete="off"><label for="f-email">Email</label><input id="f-email" type="email" value="${esc(m.email)}" autocomplete="off"><label for="f-status">Status</label><select id="f-status">${['active','frozen','canceled'].map(s=>`<option value="${s}"${(m.status||'active')===s?' selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('')}</select><button class="btn big" type="submit">${id?'Save changes':'Add member'}</button></form>`);
+ openSheet(`<div class="sh-h"><h2>${id?'Edit member':'Add member'}</h2><button class="x" data-close aria-label="Close">×</button></div><form id="mf"><label for="f-name">Name</label><input id="f-name" required value="${esc(m.name)}" autocomplete="off"><label for="f-email">Email</label><input id="f-email" type="email" value="${esc(m.email)}" autocomplete="off"><label for="f-status">Status</label><select id="f-status">${['active','frozen','admin','canceled'].map(s=>`<option value="${s}"${(m.status||'active')===s?' selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('')}</select><button class="btn big" type="submit">${id?'Save changes':'Add member'}</button></form>`);
  $('#mf').addEventListener('submit',async e=>{
   e.preventDefault();const d={name:$('#f-name').value.trim(),email:$('#f-email').value.trim(),status:$('#f-status').value};if(!d.name)return;
   try{if(id)await S.db.doc('members/'+id).update(d);else await S.db.doc('members/'+uid()).set({...d,createdAt:Date.now()});closeSheet();toast(id?'Saved':`${d.name} added`)}
