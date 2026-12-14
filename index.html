@@ -330,7 +330,8 @@ function invoiceSheet(date){
  for(const l of open){const k=l.date||'';const g=byDate.get(k)||{tiers:Object.fromEntries(TIERS.map(x=>[x.k,{n:0,amt:0,price:0}])),customs:[]};for(const x of TIERS){const c=Number(l[x.k])||0;if(c){const pr=Number(l[x.pk]??x.def);g.tiers[x.k].n+=c;g.tiers[x.k].amt+=c*pr;g.tiers[x.k].price=pr}}g.customs.push(...cust(l));byDate.set(k,g)}
  const custLines=cs=>{const m=new Map();for(const c of cs){const key=(c.note||'')+'|'+c.price;const e=m.get(key)||{note:c.note||'',price:Number(c.price)||0,n:0};e.n++;m.set(key,e)}return [...m.values()].map(e=>`${e.n} custom piece${e.n===1?'':'s'}${e.note?` (${e.note})`:''} x ${money(e.price)} = ${money(e.n*e.price)}`)};
  const blocks=[...byDate.entries()].sort((x,y)=>x[0].localeCompare(y[0])).map(([dt,g])=>[dt?dt.replace(/-/g,'/'):'No date',...TIERS.filter(x=>g.tiers[x.k].n).map(x=>{const v=g.tiers[x.k];return `${v.n} piece${v.n===1?'':'s'} ${x.long} x ${money(v.price)} = ${money(v.amt)}`}),...custLines(g.customs)].join('\n'));
- const subj=`Forms firing invoice: ${money(total)}`;
+ const sdates=[...byDate.keys()].filter(Boolean).sort().map(d=>d.replace(/-/g,"/")).join(", ");
+ const subj=`Forms firing invoice${sdates?" "+sdates:""}: ${money(total)}`;
  const payNote=`${[...byDate.keys()].filter(Boolean).sort().map(d=>d.replace(/-/g,'/')).join(', ')} ${FUN[Math.floor(Math.random()*FUN.length)]}`.trim();
  const payUrl=`https://venmo.com/${VENMO}?txn=pay&amount=${(Math.round(total*100)/100).toFixed(2)}&note=${encodeURIComponent(payNote)}`;
  const body=`Hi ${String(m.name).trim().split(/\s+/)[0]},\n\nHere are your firing charges from Forms:\n\n${blocks.join('\n\n')}${blocks.length>1?'\n\n':'\n'}Total due: ${money(total)}\n\nPlease send payment via venmo to @Felicia-Grajeda\nTap to pay: ${payUrl}\n\nThank you and happy glazing!\n\n-Forms management`;
