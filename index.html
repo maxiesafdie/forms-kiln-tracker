@@ -31,7 +31,7 @@ main{padding:clamp(20px,3vw,40px) max(4vw,16px) 60px;max-width:1240px;margin:0 a
 .tile:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--kiln);outline-offset:2px}
 .tile.owes{background:#d4a72c;color:#2e2200}.tile.paidup{background:#9caf88;color:#1f2b17}.tile.owes .chip,.tile.paidup .chip{background:rgba(255,255,255,.55);color:inherit}
 .tile:active{transform:scale(.98)}
-.ptab{min-width:760px}.ptab tr.go{cursor:pointer}.ptab tr.go:hover td{background:light-dark(rgba(74,52,32,.06),rgba(255,255,255,.05))}.ptab .em{color:var(--muted);overflow-wrap:anywhere}.ptab .cap{text-transform:capitalize}.btn.sm{min-height:44px;padding:8px 18px;font-size:15px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ptab{min-width:760px}.sorth{all:unset;cursor:pointer;font:inherit;color:inherit;min-height:44px;display:inline-flex;align-items:center;gap:2px;white-space:nowrap}.sorth:hover{color:var(--brown)}.sorth:focus-visible{outline:3px solid var(--brown);outline-offset:2px}.ptab tr.go{cursor:pointer}.ptab tr.go:hover td{background:light-dark(rgba(74,52,32,.06),rgba(255,255,255,.05))}.ptab .em{color:var(--muted);overflow-wrap:anywhere}.ptab .cap{text-transform:capitalize}.btn.sm{min-height:44px;padding:8px 18px;font-size:15px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .tile.adm{background:light-dark(#d6b994,#5a4530);color:light-dark(#3b2414,#f3e6d6)}.tile.adm .sub{color:inherit}.tile.adm .chip{background:rgba(255,255,255,.6);color:inherit}.ftab tr.adm td,.ftab tr.adm .nmlink{color:light-dark(#8a5a2b,#d9b48a)}
 .tile .nm{font-family:Syne,sans-serif;font-weight:700;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
 .tile .sub{color:var(--clayInk);font-weight:500;font-size:15px}
@@ -256,9 +256,12 @@ function firings(){
 }
 
 function renderProfiles(){
- const ms=members();
+ const ps=S.psort||(S.psort={k:'name',dir:1});
+ const ms=members().map(m=>{const ls=loadsFor(m.id);return {m,name:String(m.name||''),status:String(m.status||'active'),forms:pieces(ls),bal:sum(ls,['open','invoiced']),email:String(m.email||''),ls}});
+ ms.sort((a,b)=>{const x=a[ps.k],y=b[ps.k];const c=typeof x==='number'?x-y:x.localeCompare(y,undefined,{sensitivity:'base'});return (c||a.name.localeCompare(b.name))*ps.dir});
+ const H=(k,t,cls='')=>`<th class="${cls}" aria-sort="${ps.k===k?(ps.dir>0?'ascending':'descending'):'none'}"><button class="sorth" data-psort="${k}">${t}<span aria-hidden="true">${ps.k===k?(ps.dir>0?' ▲':' ▼'):''}</span></button></th>`;
  app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Member profiles</h1><p class="muted">Tap a member to open their page.</p></div><div class="row"><button class="btn" data-add>Add member</button></div></section>
- ${ms.length?`<div class="day"><div class="scroll"><table class="ftab ptab"><thead><tr><th>Name</th><th>Membership status</th><th class="n">Forms</th><th class="n">Outstanding balance</th><th>Email</th><th class="c"><span class="sr">Edit</span></th></tr></thead><tbody>${ms.map(m=>{const ls=loadsFor(m.id),bal=sum(ls,['open','invoiced']);return `<tr class="go${m.status==='admin'?' adm':''}" data-goto="${esc(m.id)}" data-from="prof"><td class="who"><button class="nmlink" data-goto="${esc(m.id)}" data-from="prof">${esc(m.name)}</button></td><td class="cap">${esc(m.status||'active')}</td><td class="n">${pieces(ls)}</td><td class="n amt">${esc(money(bal))}</td><td class="em">${esc(m.email||'')}</td><td class="c"><button class="btn ghost sm" data-editm="${esc(m.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div></div>`
+ ${ms.length?`<div class="day"><div class="scroll"><table class="ftab ptab"><thead><tr>${H('name','Name')}${H('status','Membership status')}${H('forms','Forms','n')}${H('bal','Outstanding balance','n')}${H('email','Email')}<th class="c"><span class="sr">Edit</span></th></tr></thead><tbody>${ms.map(({m,ls,bal})=>{return `<tr class="go${m.status==='admin'?' adm':''}" data-goto="${esc(m.id)}" data-from="prof"><td class="who"><button class="nmlink" data-goto="${esc(m.id)}" data-from="prof">${esc(m.name)}</button></td><td class="cap">${esc(m.status||'active')}</td><td class="n">${pieces(ls)}</td><td class="n amt">${esc(money(bal))}</td><td class="em">${esc(m.email||'')}</td><td class="c"><button class="btn ghost sm" data-editm="${esc(m.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div></div>`
  :`<div class="empty"><h2>No members yet</h2><p class="muted">Add your first member to see them here.</p></div>`}`;
 }
 
@@ -420,6 +423,7 @@ document.addEventListener('click',async e=>{
  if('csv' in d)return exportCsv(b,d.csv);
  if('prof' in d){S.prof=true;S.hist=false;S.cur=null;render();scrollTo(0,0);return}
  if('editm' in d)return memberForm(d.editm);
+ if(d.psort){const ps=S.psort;if(ps.k===d.psort)ps.dir*=-1;else{ps.k=d.psort;ps.dir=1}return render()}
  if('hist' in d){S.hist=true;S.prof=false;S.cur=null;render();scrollTo(0,0);return}
  if('trash' in d){S.trashView=true;render();scrollTo(0,0);return}
  if('trashback' in d){S.trashView=false;render();scrollTo(0,0);return}
