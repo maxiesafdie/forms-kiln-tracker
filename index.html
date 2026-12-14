@@ -336,12 +336,16 @@ function invoiceSheet(date){
  const body=`Hi ${String(m.name).trim().split(/\s+/)[0]},\n\nHere are your firing charges from Forms:\n\n${blocks.join('\n\n')}${blocks.length>1?'\n\n':'\n'}Total due: ${money(total)}\n\nPlease send payment via venmo to @Felicia-Grajeda\nTap to pay: ${payUrl}\n\nThank you and happy glazing!\n\n-Forms management`;
  const html='<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">'+body.split('\n').map(line=>line.startsWith('Tap to pay: ')?`<a href="${esc(payUrl)}" style="color:#3d95ce;font-weight:bold">Pay now on Venmo</a>`:esc(line)).join('<br>')+'</div>';
  S.inv={subj,body,html,ids:open.map(l=>l.id),to:m.email||''};
- const href=`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(m.email||'')}&su=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+ // Phones: Gmail's web compose link opens the Gmail app without the draft, so use the app's own compose link (iPhone) or mailto (Android).
+ const E=encodeURIComponent,to=E(m.email||''),ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+ const mailto=`mailto:${to}?subject=${E(subj)}&body=${E(body)}`;
+ const href=ios?`googlegmail:///co?to=${to}&subject=${E(subj)}&body=${E(body)}`:android?mailto:`https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${E(subj)}&body=${E(body)}`;
  openSheet(`<div class="sh-h"><h2>Invoice ${esc(m.name)}</h2><button class="x" data-close aria-label="Close">×</button></div>
  <p><b>To:</b> ${esc(m.email||'No email on file. Add one with Edit member.')}</p><p><b>Subject:</b> ${esc(subj)}</p><pre class="mail">${esc(body)}</pre>
- <div class="row"><a class="btn" href="${esc(href)}" target="_blank" rel="noopener">Open in Gmail</a><button class="btn ghost" data-copyhtml>Copy text</button></div>
- <p class="muted" style="margin-top:12px">Open in Gmail drafts the whole email in the browser. Copy text is a backup for other email apps. Once it's sent, mark these charges as invoiced.</p>
+ <div class="row"><a class="btn" id="gm" href="${esc(href)}"${ios||android?'':' target="_blank" rel="noopener"'}>Open in Gmail</a><button class="btn ghost" data-copyhtml>Copy text</button></div>
+ <p class="muted" style="margin-top:12px">Open in Gmail drafts the whole email for you. Copy text is a backup for other email apps. Once it's sent, mark these charges as invoiced.</p>
  <button class="btn big" data-markinv>Mark ${byDate.size===1?'this firing':byDate.size+' firings'} as invoiced</button>`);
+ if(ios)$('#gm').addEventListener('click',()=>{const t=setTimeout(()=>{if(!document.hidden)location.href=mailto},1800);addEventListener('visibilitychange',()=>clearTimeout(t),{once:true})}); // no Gmail app: fall back to the phone's mail app
 }
 
 async function markInvoiced(){
