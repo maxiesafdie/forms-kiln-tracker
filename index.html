@@ -459,6 +459,7 @@ document.addEventListener('change',e=>{if(e.target.id==='ldate')S.tally.date=e.t
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!sheet.hidden)return closeSheet();
  if(!app.querySelector('.pin')||!sheet.hidden)return;
+ if(e.target.closest&&e.target.closest('input,textarea,select'))return; // typing in a form box (sign-in, Forgot PIN), not the PIN pad
  if(/^\d$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace')pinKey('⌫');
 });
 addEventListener('hashchange',()=>{closeSheet();render()});
