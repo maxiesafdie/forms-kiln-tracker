@@ -391,7 +391,14 @@ async function exportCsv(b,date){
  b.textContent=old;b.disabled=false;
 }
 
+// Background refreshes re-draw the screen; keep anything typed in text boxes (e.g. the sign-in form) so it isn't wiped.
 function render(){
+ const typed=[...app.querySelectorAll('input[id]:not([type=checkbox]):not([type=date]),textarea[id]')].filter(i=>i.value).map(i=>[i.id,i.value]),fid=app.contains(document.activeElement)?document.activeElement.id:'';
+ draw();
+ for(const [id,val] of typed){const el=document.getElementById(id);if(el&&app.contains(el)&&!el.value)el.value=val}
+ if(fid){const el=document.getElementById(fid);if(el&&el!==document.activeElement)try{el.focus({preventScroll:true})}catch(e){}}
+}
+function draw(){
  const v=location.hash==='#admin'?'admin':'members';
  $('#navM').classList.toggle('on',v==='members');$('#navA').classList.toggle('on',v==='admin');
  const ready=S.db&&S.ready.m&&S.ready.l;
@@ -413,7 +420,7 @@ document.addEventListener('click',async e=>{
  if(d.goto){S.hist=false;S.prof=false;S.backTo=d.from||'hist';S.cur=d.goto;S.tally=newTally();render();scrollTo(0,0);return}
  if(d.m){S.backTo=null;S.cur=d.m;S.tally=newTally();render();scrollTo(0,0);return}
  if('back' in d){if(tallyN(S.tally)&&!('armed' in d)){d.armed='1';b.textContent='Unsaved pieces. Tap again to discard';return}S.cur=null;S.tally=newTally();if(S.backTo==='hist')S.hist=true;if(S.backTo==='prof')S.prof=true;S.backTo=null;render();scrollTo(0,0);return}
- if('addcust' in d){const pv=Number($('#c-price').value);if(!(pv>0)){toast('Enter a price first');$('#c-price').focus();return}S.tally.custom.push({price:Math.round(pv*100)/100,note:$('#c-note').value.trim().slice(0,40)});render();return}
+ if('addcust' in d){const pv=Number($('#c-price').value);if(!(pv>0)){toast('Enter a price first');$('#c-price').focus();return}S.tally.custom.push({price:Math.round(pv*100)/100,note:$('#c-note').value.trim().slice(0,40)});$('#c-price').value='';$('#c-note').value='';render();return}
  if(d.rmcust!=null&&d.rmcust!==''){S.tally.custom.splice(Number(d.rmcust),1);render();return}
  if(d.inc){S.tally[d.inc]++;return render()}
  if(d.dec){S.tally[d.dec]=Math.max(0,S.tally[d.dec]-1);return render()}
