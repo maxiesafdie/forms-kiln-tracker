@@ -31,6 +31,7 @@ main{padding:clamp(20px,3vw,40px) max(4vw,16px) 60px;max-width:1240px;margin:0 a
 .tile:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--kiln);outline-offset:2px}
 .tile.owes{background:#d4a72c;color:#2e2200}.tile.paidup{background:#9caf88;color:#1f2b17}.tile.owes .chip,.tile.paidup .chip{background:rgba(255,255,255,.55);color:inherit}
 .tile:active{transform:scale(.98)}
+.ptab{min-width:760px}.ptab tr.go{cursor:pointer}.ptab tr.go:hover td{background:light-dark(rgba(74,52,32,.06),rgba(255,255,255,.05))}.ptab .em{color:var(--muted);overflow-wrap:anywhere}.ptab .cap{text-transform:capitalize}.btn.sm{min-height:44px;padding:8px 18px;font-size:15px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .tile.adm{background:light-dark(#d6b994,#5a4530);color:light-dark(#3b2414,#f3e6d6)}.tile.adm .sub{color:inherit}.tile.adm .chip{background:rgba(255,255,255,.6);color:inherit}.ftab tr.adm td,.ftab tr.adm .nmlink{color:light-dark(#8a5a2b,#d9b48a)}
 .tile .nm{font-family:Syne,sans-serif;font-weight:700;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
 .tile .sub{color:var(--clayInk);font-weight:500;font-size:15px}
@@ -235,11 +236,12 @@ function renderAdmin(){
  if(!S.isAdmin){app.innerHTML=`<section class="empty"><h1>This account isn't an admin</h1><p class="muted">Signed in as ${esc(S.session.user?.email||'')}. Ask for this email to be added as an admin, or sign in with the owner's account.</p><button class="btn" data-signout>Sign out</button></section>`;return}
  if(!S.pinHash||!S.unlocked||S.changing)return renderPin();
  if(S.hist)return S.trashView?renderTrash():renderHistory();
+ if(S.prof)return renderProfiles();
  if(S.cur&&S.members.has(S.cur))return renderTally();
  S.cur=null;
  const all=members(),f=S.filter,ms=all.filter(m=>f.has(m.status)),allOn=STATS.every(k=>f.has(k));
  const counts={active:0,frozen:0,admin:0,canceled:0};all.forEach(m=>{counts[m.status]=(counts[m.status]||0)+1});
- app.innerHTML=`<section class="bar"><div><h1>Unload the kiln</h1><p class="muted">Tap a member to tally their pieces.</p></div><div class="row"><button class="btn" data-add>Add member</button><button class="btn ghost" data-hist>Firing history</button><button class="btn ghost" data-csv="">Download CSV</button><button class="btn ghost" data-settings>Settings</button><button class="btn ghost" data-lock>Lock</button></div></section>
+ app.innerHTML=`<section class="bar"><div><h1>Unload the kiln</h1><p class="muted">Tap a member to tally their pieces.</p></div><div class="row"><button class="btn" data-add>Add member</button><button class="btn ghost" data-hist>Firing history</button><button class="btn ghost" data-prof>Member profiles</button><button class="btn ghost" data-csv="">Download CSV</button><button class="btn ghost" data-settings>Settings</button><button class="btn ghost" data-lock>Lock</button></div></section>
  <div class="filters">${[['active','Active'],['admin','Admin'],['frozen','Frozen'],['canceled','Canceled'],['all','All']].map(([k,t])=>{const on=k==='all'?allOn:f.has(k);return `<button class="fl${on?' on':''}" data-f="${k}" aria-pressed="${on}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`}).join('')}</div>
  ${ms.length?`<div class="grid">${ms.map(m=>{const open=loadsFor(m.id).filter(l=>l.status==='open');return `<button class="tile${m.status==='admin'?' adm':''}" data-m="${esc(m.id)}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span><span class="sub">${open.length?`${pieces(open)} pieces · ${esc(money(sum(open)))} to invoice`:'Nothing to invoice'}</span></button>`}).join('')}</div>`
  :`<div class="empty"><h2>${all.length?(S.filter.size?'No members with these statuses':'No statuses selected'):'Add your first member'}</h2><p class="muted">${all.length?'Tap a status above to show those members.':'Each member gets a panel here. Tap it while unloading to count their pieces.'}</p>${all.length?'':'<button class="btn" data-add>Add member</button>'}</div>`}`;
@@ -253,13 +255,20 @@ function firings(){
  return [...g.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,f],i)=>({date,n:i+1,rows:[...f.values()].map(r=>({...r,name:nm(r.memberId),paid:!r.st.has('open')&&!r.st.has('invoiced'),status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>a.name.localeCompare(b.name))}));
 }
 
+function renderProfiles(){
+ const ms=members();
+ app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Member profiles</h1><p class="muted">Tap a member to open their page.</p></div><div class="row"><button class="btn" data-add>Add member</button></div></section>
+ ${ms.length?`<div class="day"><div class="scroll"><table class="ftab ptab"><thead><tr><th>Name</th><th>Membership status</th><th class="n">Forms</th><th class="n">Outstanding balance</th><th>Email</th><th class="c"><span class="sr">Edit</span></th></tr></thead><tbody>${ms.map(m=>{const ls=loadsFor(m.id),bal=sum(ls,['open','invoiced']);return `<tr class="go${m.status==='admin'?' adm':''}" data-goto="${esc(m.id)}" data-from="prof"><td class="who"><button class="nmlink" data-goto="${esc(m.id)}" data-from="prof">${esc(m.name)}</button></td><td class="cap">${esc(m.status||'active')}</td><td class="n">${pieces(ls)}</td><td class="n amt">${esc(money(bal))}</td><td class="em">${esc(m.email||'')}</td><td class="c"><button class="btn ghost sm" data-editm="${esc(m.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div></div>`
+ :`<div class="empty"><h2>No members yet</h2><p class="muted">Add your first member to see them here.</p></div>`}`;
+}
+
 function renderHistory(){
  const hs=S.histStatus||'all';
  const fs=firings().map(f=>({...f,rows:f.rows.filter(r=>hs==='all'||r.status===hs)})).filter(f=>f.rows.length).reverse();
  const all=fs.flatMap(f=>f.rows),tot=all.reduce((a,r)=>a+r.amount,0);
  app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Firing history</h1><p class="muted">Each date is one firing, newest first.</p></div></section>
  <div class="filters">${[['all','All'],['open','Not invoiced'],['invoiced','Invoiced'],['paid','Paid']].map(([k,t])=>`<button class="fl${hs===k?' on':''}" data-hs="${k}" aria-pressed="${hs===k}">${t}</button>`).join('')}</div>
- ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.medium+r.large+r.custom,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th>${TH('n')}<th class="n">Total billed</th><th>Status</th><th class="c">Payment received</th></tr></thead><tbody>${f.rows.map(r=>`<tr${S.members.get(r.memberId)?.status==='admin'?' class="adm"':''}><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}">${esc(r.name)}</button>`:esc(r.name)}</td>${TD(r,'n')}<td class="n amt">${esc(money(r.amount))}</td><td><span class="st st-${r.status}">${stLabel[r.status]}</span></td><td class="c"><input type="checkbox" class="chk" data-pay="${esc(r.ids.join(','))}"${r.paid?' checked':''} aria-label="Payment received from ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${TD(sumRows(f.rows),'n')}<td class="n">${esc(money(amt))}</td><td></td><td class="c">${esc(money(f.rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0)))} paid</td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
+ ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.medium+r.large+r.custom,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th>${TH('n')}<th class="n">Total billed</th><th>Status</th><th class="c">Payment received</th></tr></thead><tbody>${f.rows.map(r=>`<tr${S.members.get(r.memberId)?.status==='admin'?' class="adm"':''}><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}" data-from="hist">${esc(r.name)}</button>`:esc(r.name)}</td>${TD(r,'n')}<td class="n amt">${esc(money(r.amount))}</td><td><span class="st st-${r.status}">${stLabel[r.status]}</span></td><td class="c"><input type="checkbox" class="chk" data-pay="${esc(r.ids.join(','))}"${r.paid?' checked':''} aria-label="Payment received from ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${TD(sumRows(f.rows),'n')}<td class="n">${esc(money(amt))}</td><td></td><td class="c">${esc(money(f.rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0)))} paid</td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
  <div class="row" style="margin-top:28px"><button class="btn ghost" data-csv="">Download CSV of all firings</button><button class="btn ghost" data-trash>Recently deleted${S.trash.size?` (${new Set([...S.trash.values()].map(l=>l.date)).size})`:''}</button></div>`;
 }
 
@@ -288,7 +297,7 @@ function renderTrash(){
 function renderTally(){
  const id=S.cur,m=S.members.get(id),p=prices(),t=S.tally,ls=loadsFor(id),open=ls.filter(l=>l.status==='open');
  const total=tallyAmt(t,p),n=tallyN(t);
- app.innerHTML=`<section class="bar"><div><button class="back" data-back>← ${S.backTo==='hist'?'Firing history':'All members'}</button><h1>${esc(m.name)}</h1><p class="muted">${esc(m.email||'No email on file')} · <span class="cap">${esc(m.status||'active')}</span></p></div><div class="row"><button class="btn ghost" data-edit>Edit member</button></div></section>
+ app.innerHTML=`<section class="bar"><div><button class="back" data-back>← ${S.backTo==='hist'?'Firing history':S.backTo==='prof'?'Member profiles':'All members'}</button><h1>${esc(m.name)}</h1><p class="muted">${esc(m.email||'No email on file')} · <span class="cap">${esc(m.status||'active')}</span></p></div><div class="row"><button class="btn ghost" data-edit>Edit member</button></div></section>
  <section class="tally">
  ${TIERS.map(x=>[x.k,x.title,p[x.k]]).map(([k,lab,pr])=>`<div class="ctr"><div class="ctr-h"><h2>${lab}</h2><span>${esc(money(pr))} each</span></div><div class="ctr-b"><button class="pm" data-dec="${k}" aria-label="Remove one, ${lab}">−</button><output aria-live="polite">${t[k]}</output><button class="pm plus" data-inc="${k}" aria-label="Add one, ${lab}">+</button></div></div>`).join('')}
  <div class="ctr custom"><div class="ctr-h"><h2>Custom price</h2><span>Any size</span></div><div class="cust-in"><div><label for="c-price">Price ($)</label><input id="c-price" type="number" min="0" step="0.5" inputmode="decimal" placeholder="25"></div><div><label for="c-note">Description (optional)</label><input id="c-note" maxlength="40" placeholder="Large platter" autocomplete="off"></div></div><button class="btn" data-addcust>Add custom piece</button>${t.custom.length?`<ul class="cust-list">${t.custom.map((c,i)=>`<li><span>${esc(c.note||'Custom piece')}</span><b>${esc(money(c.price))}</b><button class="x sm-x" data-rmcust="${i}" aria-label="Remove ${esc(c.note||'custom piece')}">×</button></li>`).join('')}</ul>`:''}</div>
@@ -390,7 +399,7 @@ function render(){
 document.addEventListener('click',async e=>{
  for(const m of document.querySelectorAll('details.more[open]'))if(!m.contains(e.target))m.removeAttribute('open');
  if(e.target===sheet)return closeSheet();
- const b=e.target.closest('button');if(!b)return;const d=b.dataset;touch();
+ const b=e.target.closest('button')||e.target.closest('tr[data-goto]');if(!b)return;const d=b.dataset;touch();
  b.closest('details.more')?.removeAttribute('open');
  if('close' in d)return closeSheet();
  if(d.mv)return memberSheet(d.mv);
@@ -398,9 +407,9 @@ document.addEventListener('click',async e=>{
  if('cancelpin' in d){S.changing=false;S.pinStage=null;S.pin='';S.err='';return render()}
  if(d.f){const f=S.filter;if(d.f==='all'){if(STATS.every(k=>f.has(k)))f.clear();else STATS.forEach(k=>f.add(k))}else if(f.has(d.f))f.delete(d.f);else f.add(d.f);return render()}
  if(d.hs){S.histStatus=d.hs;return render()}
- if(d.goto){S.hist=false;S.backTo='hist';S.cur=d.goto;S.tally=newTally();render();scrollTo(0,0);return}
+ if(d.goto){S.hist=false;S.prof=false;S.backTo=d.from||'hist';S.cur=d.goto;S.tally=newTally();render();scrollTo(0,0);return}
  if(d.m){S.backTo=null;S.cur=d.m;S.tally=newTally();render();scrollTo(0,0);return}
- if('back' in d){if(tallyN(S.tally)&&!('armed' in d)){d.armed='1';b.textContent='Unsaved pieces. Tap again to discard';return}S.cur=null;S.tally=newTally();if(S.backTo==='hist')S.hist=true;S.backTo=null;render();scrollTo(0,0);return}
+ if('back' in d){if(tallyN(S.tally)&&!('armed' in d)){d.armed='1';b.textContent='Unsaved pieces. Tap again to discard';return}S.cur=null;S.tally=newTally();if(S.backTo==='hist')S.hist=true;if(S.backTo==='prof')S.prof=true;S.backTo=null;render();scrollTo(0,0);return}
  if('addcust' in d){const pv=Number($('#c-price').value);if(!(pv>0)){toast('Enter a price first');$('#c-price').focus();return}S.tally.custom.push({price:Math.round(pv*100)/100,note:$('#c-note').value.trim().slice(0,40)});render();return}
  if(d.rmcust!=null&&d.rmcust!==''){S.tally.custom.splice(Number(d.rmcust),1);render();return}
  if(d.inc){S.tally[d.inc]++;return render()}
@@ -409,16 +418,18 @@ document.addEventListener('click',async e=>{
  if('add' in d)return memberForm(null);
  if('edit' in d)return memberForm(S.cur);
  if('csv' in d)return exportCsv(b,d.csv);
- if('hist' in d){S.hist=true;S.cur=null;render();scrollTo(0,0);return}
+ if('prof' in d){S.prof=true;S.hist=false;S.cur=null;render();scrollTo(0,0);return}
+ if('editm' in d)return memberForm(d.editm);
+ if('hist' in d){S.hist=true;S.prof=false;S.cur=null;render();scrollTo(0,0);return}
  if('trash' in d){S.trashView=true;render();scrollTo(0,0);return}
  if('trashback' in d){S.trashView=false;render();scrollTo(0,0);return}
  if('delfiring' in d){b.closest('details')?.removeAttribute('open');return delFiringSheet(d.delfiring)}
  if('dodel' in d){const at=Date.now(),ids=[...S.loads.entries()].filter(([,l])=>(l.date||'')===d.dodel).map(([id])=>id);let bad=0;for(const id of ids){try{await S.db.doc('loads/'+id).update({deletedAt:at})}catch(e){bad++}}closeSheet();toast(bad?'Some entries could not be deleted. Try again.':'Firing moved to Recently deleted');return}
  if(d.restore){let bad=0;for(const id of d.restore.split(',')){try{await S.db.doc('loads/'+id).update({deletedAt:null})}catch(e){bad++}}toast(bad?'Could not restore. Try again.':'Firing restored');return}
  if(d.purge){if(!('armed' in d)){d.armed='1';b.textContent='Tap again to delete forever';return}let bad=0;for(const id of d.purge.split(',')){try{await S.db.doc('loads/'+id).delete()}catch(e){bad++}}toast(bad?'Could not delete. Try again.':'Deleted forever');return}
- if('histback' in d){S.hist=false;render();scrollTo(0,0);return}
+ if('histback' in d){S.hist=false;S.prof=false;render();scrollTo(0,0);return}
  if('settings' in d)return settingsSheet();
- if('lock' in d){S.unlocked=false;S.cur=null;S.hist=false;S.trashView=false;return render()}
+ if('lock' in d){S.unlocked=false;S.cur=null;S.hist=false;S.prof=false;S.trashView=false;return render()}
  if('inv' in d)return invoiceSheet(null);
  if('invone' in d)return invoiceSheet(d.invone);
  if('copyhtml' in d){try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([S.inv.html],{type:'text/html'}),'text/plain':new Blob([S.inv.body],{type:'text/plain'})})]);toast('Copied')}catch(err){try{await navigator.clipboard.writeText(S.inv.body);toast('Copied as plain text (link shows as a web address)')}catch(e2){toast('Copy failed. Select the text instead.')}}return}
@@ -440,7 +451,7 @@ document.addEventListener('keydown',e=>{
  if(/^\d$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace')pinKey('⌫');
 });
 addEventListener('hashchange',()=>{closeSheet();render()});
-setInterval(()=>{if(S.unlocked&&Date.now()-S.last>LOCK_MS){S.unlocked=false;S.cur=null;S.hist=false;closeSheet();render()}},30000);
+setInterval(()=>{if(S.unlocked&&Date.now()-S.last>LOCK_MS){S.unlocked=false;S.cur=null;S.hist=false;S.prof=false;closeSheet();render()}},30000);
 
 // ---------- Supabase data layer ----------
 const CFG=window.FORMS_CONFIG||{};
@@ -469,7 +480,7 @@ async function refresh(){
 async function onAuth(session){
  S.session=session||null;S.isAdmin=false;S.pinHash=null;
  if(S.session){const r=await sb.rpc('is_admin');S.isAdmin=r.data===true;if(S.isAdmin){const p=await sb.from('admin_settings').select('pin_hash').eq('id',1).maybeSingle();S.pinHash=p.data?.pin_hash||null}}
- else{S.unlocked=false;S.cur=null;S.hist=false;S.trashView=false}
+ else{S.unlocked=false;S.cur=null;S.hist=false;S.prof=false;S.trashView=false}
  S.authReady=true;S.err='';
  try{await refresh()}catch(e){S.fail=true;render()}
 }
