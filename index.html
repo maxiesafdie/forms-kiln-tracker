@@ -72,7 +72,7 @@ table{width:100%;border-collapse:collapse;font-size:16px}
 th{text-align:left;font-size:14px;color:var(--muted);font-weight:500;padding:8px 10px;border-bottom:2px solid var(--line)}
 td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .st{font-weight:700;font-size:14px;padding:3px 10px;border-radius:999px;white-space:nowrap}
-.st-open{background:#8b1e1e;color:#fff}.st-invoiced{background:#d4a72c;color:#2e2200}.st-paid{background:#9caf88;color:#1f2b17}
+.st-no{background:#8b1e1e;color:#fff}.st-rno{background:#d4a72c;color:#2e2200}.st-ok{background:#9caf88;color:#1f2b17}.pills{display:flex;flex-wrap:wrap;gap:4px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .sm{all:unset;cursor:pointer;box-sizing:border-box;min-height:40px;padding:6px 12px;border-radius:10px;background:var(--clay);color:var(--brown);font-weight:700;font-size:14px;display:inline-flex;align-items:center}
 .sm.ghost{background:var(--clay);color:var(--brown)}
@@ -125,7 +125,6 @@ hr{border:0;border-top:2px solid var(--line);margin:20px 0}
 <main id="app"><p class="loading">Loading studio data…</p></main>
 <div id="sheet" class="sheet" hidden><div class="panel" id="sheetBody" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
@@ -137,7 +136,8 @@ const money=n=>'$'+(Math.round((Number(n)||0)*100)/100).toLocaleString('en-US',{
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fmtDate=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y)return '';return new Date(y,m-1,d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const stLabel={open:'Receipt not sent',invoiced:'Receipt sent',paid:'Paid'};
+const unch=l=>!l.charged,unrc=l=>!l.receiptSent;
+const pills=r=>`<span class="pills"><span class="st ${r.ch?'st-ok':'st-no'}">${r.ch?'Charged':'Not charged'}</span><span class="st ${r.rc?'st-ok':'st-rno'}">${r.rc?'Receipt sent':'Receipt not sent'}</span></span>`;
 const LOCK_MS=15*60*1000;
 const STATS=['active','admin','frozen','canceled'];
 const S={db:null,pinHash:null,session:null,isAdmin:false,authReady:false,fail:false,members:new Map(),loads:new Map(),settings:null,settingsReady:false,ready:{m:false,l:false},unlocked:false,changing:false,cur:null,filter:new Set(['active']),pin:'',pinStage:null,firstPin:'',err:'',tally:{small:0,medium:0,large:0,custom:[],date:today()},hist:false,histStatus:'all',trash:new Map(),trashView:false,saving:false,inv:null,last:Date.now()};
@@ -155,7 +155,7 @@ const newTally=()=>({small:0,medium:0,large:0,custom:[],date:today()});
 const tallyN=t=>TIERS.reduce((a,x)=>a+(t[x.k]||0),0)+(t.custom||[]).length;
 const tallyAmt=(t,p)=>TIERS.reduce((a,x)=>a+(t[x.k]||0)*p[x.k],0)+(t.custom||[]).reduce((a,c)=>a+(Number(c.price)||0),0);
 const loadsFor=id=>[...S.loads.entries()].map(([k,v])=>({id:k,...v})).filter(l=>l.memberId===id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0));
-const sum=(ls,st)=>ls.filter(l=>!st||st.includes(l.status)).reduce((a,l)=>a+(Number(l.amount)||0),0);
+const sum=(ls,f)=>ls.filter(l=>!f||f(l)).reduce((a,l)=>a+(Number(l.amount)||0),0);
 const pieces=ls=>ls.reduce((a,l)=>a+pcs(l),0);
 const members=()=>[...S.members.entries()].map(([id,v])=>({id,...v,status:v.status||'active'})).sort((a,b)=>String(a.name||'').trim().localeCompare(String(b.name||'').trim(),'en',{sensitivity:'base',numeric:true}));
 const touch=()=>{S.last=Date.now()};
@@ -170,38 +170,26 @@ async function hash(p){const s='forms-kiln:'+p;try{const b=await crypto.subtle.d
 // One row per firing date: a member's loads on the same date are added together.
 function byDay(ls){
  const g=new Map();
- for(const l of ls){const k=l.date||'';const r=g.get(k)||{date:k,...blankCounts(),amount:0,ids:[],st:new Set()};addCounts(r,l);r.amount+=Number(l.amount)||0;r.ids.push(l.id);r.st.add(l.status);g.set(k,r)}
- return [...g.values()].map(r=>({...r,status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>b.date.localeCompare(a.date));
+ for(const l of ls){const k=l.date||'';const r=g.get(k)||{date:k,...blankCounts(),amount:0,ids:[],ch:true,rc:true};addCounts(r,l);r.amount+=Number(l.amount)||0;r.ids.push(l.id);if(!l.charged)r.ch=false;if(!l.receiptSent)r.rc=false;g.set(k,r)}
+ return [...g.values()].sort((a,b)=>b.date.localeCompare(a.date));
 }
 function histTable(ls,admin){
  if(!ls.length)return '<p class="muted">No firings recorded yet.</p>';
- return `<div class="scroll"><table class="stack"><thead><tr><th>Date of firing</th>${TH('')}<th>Amount</th><th>Status</th>${admin?'<th>Actions</th>':''}</tr></thead><tbody>${byDay(ls).map(r=>{const ids=esc(r.ids.join(','));return `<tr><td>${esc(r.date?r.date.replace(/-/g,'/'):'No date')}</td>${TD(r,'')}<td>${esc(money(r.amount))}</td><td><span class="st st-${esc(r.status)}">${esc(stLabel[r.status])}</span></td>${admin?`<td><div class="acts">${r.status!=='paid'?`<button class="sm" data-paid="${ids}">Mark paid</button>`:`<button class="sm ghost" data-unpaid="${ids}">Undo paid</button>`}${r.status!=='paid'?`<button class="sm" data-invone="${esc(r.date)}">Send receipt</button>`:''}${r.status==='invoiced'?`<button class="sm ghost" data-uninv="${ids}">Undo receipt sent</button>`:''}<button class="sm ghost" data-del="${ids}">Delete</button></div></td>`:''}</tr>`}).join('')}</tbody></table></div>`;
+ return `<div class="scroll"><table class="stack"><thead><tr><th>Date of firing</th>${TH('')}<th>Amount</th><th>Status</th>${admin?'<th>Actions</th>':''}</tr></thead><tbody>${byDay(ls).map(r=>{const ids=esc(r.ids.join(','));return `<tr><td>${esc(r.date?r.date.replace(/-/g,'/'):'No date')}</td>${TD(r,'')}<td>${esc(money(r.amount))}</td><td>${pills(r)}</td>${admin?`<td><div class="acts">${r.ch?`<button class="sm ghost" data-unch="${ids}">Undo charged</button>`:`<button class="sm" data-ch="${ids}">Mark charged</button>`}${r.rc?`<button class="sm ghost" data-unrc="${ids}">Undo receipt sent</button>`:`<button class="sm" data-invone="${esc(r.date)}">Send receipt</button>`}<button class="sm ghost" data-del="${ids}">Delete</button></div></td>`:''}</tr>`}).join('')}</tbody></table></div>`;
 }
 
 
 function renderMembers(){
  const ms=members().filter(m=>m.status!=='canceled'&&m.status!=='admin');
  if(!ms.length){app.innerHTML=`<section class="empty"><h1>No members yet</h1><p class="muted">Once the studio owner adds members in Admin, each member gets a panel here to check their firing charges.</p><a class="btn" href="#admin">Go to admin</a></section>`;return}
- app.innerHTML=`<section class="intro"><h1>Find your name</h1><p class="muted">Tap your panel to see the pieces you've been charged for.</p></section><div class="grid">${ms.map(m=>{const ls=loadsFor(m.id);const owe=sum(ls,['open','invoiced']);return `<button class="tile ${owe?'owes':'paidup'}" data-mv="${esc(m.id)}" aria-label="${esc(m.name)}, ${owe?'has a balance':'paid up'}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span></button>`}).join('')}</div>`;
+ app.innerHTML=`<section class="intro"><h1>Find your name</h1><p class="muted">Tap your panel to see the pieces you've been charged for.</p></section><div class="grid">${ms.map(m=>{const ls=loadsFor(m.id);const owe=sum(ls,unch);return `<button class="tile ${owe?'owes':'paidup'}" data-mv="${esc(m.id)}" aria-label="${esc(m.name)}, ${owe?'has a balance':'paid up'}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span></button>`}).join('')}</div>`;
 }
 
-const VENMO='Felicia-Grajeda';
-const FUN=['pizza','sunset drinks','taco night','ice cream run','beach day','concert tickets','road trip snacks','brunch','movie night','pottery wheel dreams','farmers market','bubble tea','picnic in the park','late night ramen','coffee and croissants','karaoke night','camping gear','donut dozen','bowling night','houseplants'];
-function venmoFor(ls){
- const due=ls.filter(l=>l.status==='open'||l.status==='invoiced');
- const amt=Math.round(sum(due)*100)/100;
- const dates=[...new Set(due.map(l=>l.date).filter(Boolean))].sort().map(d=>d.replace(/-/g,'/'));
- const note=`${dates.join(', ')} ${FUN[Math.floor(Math.random()*FUN.length)]}`.replace(/\s+/g,' ').trim();
- return {amt,note,url:`https://venmo.com/${VENMO}?txn=pay&amount=${amt.toFixed(2)}&note=${encodeURIComponent(note)}`};
-}
 function memberSheet(id){
- const m=S.members.get(id);if(!m)return;const ls=loadsFor(id);const owe=sum(ls,['open','invoiced']);
- const v=owe>0?venmoFor(ls):null;
+ const m=S.members.get(id);if(!m)return;const ls=loadsFor(id);const owe=sum(ls,unch);
  openSheet(`<div class="sh-h"><h2>${esc(m.name)}</h2><button class="x" data-close aria-label="Close">×</button></div>
- <div class="stats two"><div><b>${esc(money(owe))}</b><span>Owed</span></div><div><b>${pieces(ls)}</b><span>Pieces fired</span></div></div>
- ${v?`<div class="pay"><div class="qr" id="qr" role="img" aria-label="QR code to pay ${esc(money(v.amt))} on Venmo"></div><h3>Pay with Venmo</h3></div>`:''}
+ <div class="stats two"><div><b>${esc(money(owe))}</b><span>To be charged</span></div><div><b>${pieces(ls)}</b><span>Pieces fired</span></div></div>
  ${histTable(ls,false)}`);
- if(v){const el=$('#qr');try{if(!window.qrcode)throw 0;const q=window.qrcode(0,'M');q.addData(v.url);q.make();el.innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){el.textContent='QR code unavailable. Use the button.'}}
 }
 
 function renderLogin(){
@@ -249,35 +237,35 @@ function renderAdmin(){
  const counts={active:0,frozen:0,admin:0,canceled:0};all.forEach(m=>{counts[m.status]=(counts[m.status]||0)+1});
  app.innerHTML=`<section class="bar"><div><h1>Unload the kiln</h1><p class="muted">Tap a member to tally their pieces.</p></div><div class="row"><button class="btn" data-add>Add member</button><button class="btn ghost" data-hist>Firing history</button><button class="btn ghost" data-prof>Member profiles</button><button class="btn ghost" data-settings>Settings</button><button class="btn ghost" data-lock>Lock</button></div></section>
  <div class="filters">${[['active','Active'],['admin','Admin'],['frozen','Frozen'],['canceled','Canceled'],['all','All']].map(([k,t])=>{const on=k==='all'?allOn:f.has(k);return `<button class="fl${on?' on':''}" data-f="${k}" aria-pressed="${on}">${t} <span>${k==='all'?all.length:(counts[k]||0)}</span></button>`}).join('')}</div>
- ${ms.length?`<div class="grid">${ms.map(m=>{const open=loadsFor(m.id).filter(l=>l.status==='open');return `<button class="tile${m.status==='admin'?' adm':''}" data-m="${esc(m.id)}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span><span class="sub">${open.length?`${pieces(open)} pieces · ${esc(money(sum(open)))} not sent yet`:'Nothing to send'}</span></button>`}).join('')}</div>`
+ ${ms.length?`<div class="grid">${ms.map(m=>{const open=loadsFor(m.id).filter(unch);return `<button class="tile${m.status==='admin'?' adm':''}" data-m="${esc(m.id)}"><span class="nm">${esc(m.name)}</span><span class="chip">${esc(m.status)}</span><span class="sub">${open.length?`${pieces(open)} pieces · ${esc(money(sum(open)))} not charged`:'Nothing to charge'}</span></button>`}).join('')}</div>`
  :`<div class="empty"><h2>${all.length?(S.filter.size?'No members with these statuses':'No statuses selected'):'Add your first member'}</h2><p class="muted">${all.length?'Tap a status above to show those members.':'Each member gets a panel here. Tap it while unloading to count their pieces.'}</p>${all.length?'':'<button class="btn" data-add>Add member</button>'}</div>`}`;
 }
 
 // One firing = one date. Within a firing, a member's loads are combined into one entry.
 function firings(){
  const g=new Map();
- for(const [id,l] of S.loads.entries()){const k=l.date||'';if(!g.has(k))g.set(k,new Map());const f=g.get(k);const r=f.get(l.memberId)||{memberId:l.memberId,...blankCounts(),amount:0,st:new Set(),ids:[],inv:true};r.ids.push(id);if(!(l.status==='invoiced'||l.invoicedOn))r.inv=false;addCounts(r,l);r.amount+=Number(l.amount)||0;r.st.add(l.status);f.set(l.memberId,r)}
+ for(const [id,l] of S.loads.entries()){const k=l.date||'';if(!g.has(k))g.set(k,new Map());const f=g.get(k);const r=f.get(l.memberId)||{memberId:l.memberId,...blankCounts(),amount:0,ids:[],ch:true,rc:true};r.ids.push(id);if(!l.charged)r.ch=false;if(!l.receiptSent)r.rc=false;addCounts(r,l);r.amount+=Number(l.amount)||0;f.set(l.memberId,r)}
  const nm=id=>String(S.members.get(id)?.name||'(removed)');
- return [...g.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,f],i)=>({date,n:i+1,rows:[...f.values()].map(r=>({...r,name:nm(r.memberId),paid:!r.st.has('open')&&!r.st.has('invoiced'),status:r.st.has('open')?'open':r.st.has('invoiced')?'invoiced':'paid'})).sort((a,b)=>a.name.localeCompare(b.name))}));
+ return [...g.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,f],i)=>({date,n:i+1,rows:[...f.values()].map(r=>({...r,name:nm(r.memberId)})).sort((a,b)=>a.name.localeCompare(b.name))}));
 }
 
 function renderProfiles(){
  const ps=S.psort||(S.psort={k:'name',dir:1});
- const ms=members().map(m=>{const ls=loadsFor(m.id);return {m,name:String(m.name||''),status:String(m.status||'active'),forms:pieces(ls),bal:sum(ls,['open','invoiced']),email:String(m.email||''),ls}});
+ const ms=members().map(m=>{const ls=loadsFor(m.id);return {m,name:String(m.name||''),status:String(m.status||'active'),forms:pieces(ls),bal:sum(ls,unch),email:String(m.email||''),ls}});
  ms.sort((a,b)=>{const x=a[ps.k],y=b[ps.k];const c=typeof x==='number'?x-y:x.localeCompare(y,undefined,{sensitivity:'base'});return (c||a.name.localeCompare(b.name))*ps.dir});
  const H=(k,t,cls='')=>`<th class="${cls}" aria-sort="${ps.k===k?(ps.dir>0?'ascending':'descending'):'none'}"><button class="sorth" data-psort="${k}">${t}<span aria-hidden="true">${ps.k===k?(ps.dir>0?' ▲':' ▼'):''}</span></button></th>`;
  app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Member profiles</h1><p class="muted">Tap a member to open their page.</p></div><div class="row"><button class="btn" data-add>Add member</button></div></section>
- ${ms.length?`<div class="day"><div class="scroll"><table class="ftab ptab"><thead><tr>${H('name','Name')}${H('status','Membership status')}${H('forms','Forms','n')}${H('bal','Outstanding balance','n')}${H('email','Email')}<th class="c"><span class="sr">Edit</span></th></tr></thead><tbody>${ms.map(({m,ls,bal})=>{return `<tr class="go${m.status==='admin'?' adm':''}" data-goto="${esc(m.id)}" data-from="prof"><td class="who"><button class="nmlink" data-goto="${esc(m.id)}" data-from="prof">${esc(m.name)}</button></td><td class="cap">${esc(m.status||'active')}</td><td class="n">${pieces(ls)}</td><td class="n amt">${esc(money(bal))}</td><td class="em">${esc(m.email||'')}</td><td class="c"><button class="btn ghost sm" data-editm="${esc(m.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div></div>`
+ ${ms.length?`<div class="day"><div class="scroll"><table class="ftab ptab"><thead><tr>${H('name','Name')}${H('status','Membership status')}${H('forms','Forms','n')}${H('bal','Not charged','n')}${H('email','Email')}<th class="c"><span class="sr">Edit</span></th></tr></thead><tbody>${ms.map(({m,ls,bal})=>{return `<tr class="go${m.status==='admin'?' adm':''}" data-goto="${esc(m.id)}" data-from="prof"><td class="who"><button class="nmlink" data-goto="${esc(m.id)}" data-from="prof">${esc(m.name)}</button></td><td class="cap">${esc(m.status||'active')}</td><td class="n">${pieces(ls)}</td><td class="n amt">${esc(money(bal))}</td><td class="em">${esc(m.email||'')}</td><td class="c"><button class="btn ghost sm" data-editm="${esc(m.id)}">Edit</button></td></tr>`}).join('')}</tbody></table></div></div>`
  :`<div class="empty"><h2>No members yet</h2><p class="muted">Add your first member to see them here.</p></div>`}`;
 }
 
 function renderHistory(){
  const hs=S.histStatus||'all';
- const fs=firings().map(f=>({...f,rows:f.rows.filter(r=>hs==='all'||r.status===hs)})).filter(f=>f.rows.length).reverse();
+ const fs=firings().map(f=>({...f,rows:f.rows.filter(r=>hs==='all'||(hs==='ch'&&r.ch)||(hs==='unch'&&!r.ch)||(hs==='rc'&&r.rc)||(hs==='unrc'&&!r.rc))})).filter(f=>f.rows.length).reverse();
  const all=fs.flatMap(f=>f.rows),tot=all.reduce((a,r)=>a+r.amount,0);
  app.innerHTML=`<section class="bar"><div><button class="back" data-histback>← All members</button><h1>Firing history</h1><p class="muted">Each date is one firing, newest first.</p></div></section>
- <div class="filters">${[['all','All'],['open','Receipt not sent'],['invoiced','Receipt sent'],['paid','Paid']].map(([k,t])=>`<button class="fl${hs===k?' on':''}" data-hs="${k}" aria-pressed="${hs===k}">${t}</button>`).join('')}</div>
- ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.medium+r.large+r.custom,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th>${TH('n')}<th class="n">Total billed</th><th>Status</th><th class="c">Payment received</th></tr></thead><tbody>${f.rows.map(r=>`<tr${S.members.get(r.memberId)?.status==='admin'?' class="adm"':''}><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}" data-from="hist">${esc(r.name)}</button>`:esc(r.name)}</td>${TD(r,'n')}<td class="n amt">${esc(money(r.amount))}</td><td><span class="st st-${r.status}">${stLabel[r.status]}</span></td><td class="c"><input type="checkbox" class="chk" data-pay="${esc(r.ids.join(','))}"${r.paid?' checked':''} aria-label="Payment received from ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${TD(sumRows(f.rows),'n')}<td class="n">${esc(money(amt))}</td><td></td><td class="c">${esc(money(f.rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0)))} paid</td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
+ <div class="filters">${[['all','All'],['unch','Not charged'],['ch','Charged'],['unrc','Receipt not sent'],['rc','Receipt sent']].map(([k,t])=>`<button class="fl${hs===k?' on':''}" data-hs="${k}" aria-pressed="${hs===k}">${t}</button>`).join('')}</div>
+ ${fs.length?`<div class="days">${fs.map(f=>{const p=f.rows.reduce((a,r)=>a+r.small+r.medium+r.large+r.custom,0),amt=f.rows.reduce((a,r)=>a+r.amount,0);return `<article class="day"><div class="day-h"><div><h2>${esc(f.date?f.date.replace(/-/g,'/'):'No date')}</h2><span class="muted">${f.rows.length} member${f.rows.length===1?'':'s'} · ${p} pieces</span></div><div class="row"><b>${esc(money(amt))}</b><details class="more"><summary aria-label="More options for this firing">⋯</summary><div class="menu"><button data-csv="${esc(f.date)}">Download CSV</button><button data-delfiring="${esc(f.date)}">Delete firing</button></div></details></div></div><div class="scroll"><table class="ftab"><thead><tr><th>Name</th>${TH('n')}<th class="n">Total billed</th><th class="c">Charged</th><th class="c">Receipt sent</th></tr></thead><tbody>${f.rows.map(r=>`<tr${S.members.get(r.memberId)?.status==='admin'?' class="adm"':''}><td class="who">${S.members.has(r.memberId)?`<button class="nmlink" data-goto="${esc(r.memberId)}" data-from="hist">${esc(r.name)}</button>`:esc(r.name)}</td>${TD(r,'n')}<td class="n amt">${esc(money(r.amount))}</td><td class="c"><input type="checkbox" class="chk" data-flag="charged" data-ids="${esc(r.ids.join(','))}"${r.ch?' checked':''} aria-label="Charged ${esc(r.name)}"></td><td class="c"><input type="checkbox" class="chk" data-flag="receiptSent" data-ids="${esc(r.ids.join(','))}"${r.rc?' checked':''} aria-label="Receipt sent to ${esc(r.name)}"></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${TD(sumRows(f.rows),'n')}<td class="n">${esc(money(amt))}</td><td class="c">${esc(money(f.rows.filter(r=>r.ch).reduce((a,r)=>a+r.amount,0)))} charged</td><td class="c">${f.rows.filter(r=>r.rc).length} of ${f.rows.length} sent</td></tr></tfoot></table></div></article>`}).join('')}</div>`:(hs!=='all'?'<div class="empty"><h2>Nothing with this status</h2><p class="muted">Pick another filter above.</p></div>':'<div class="empty"><h2>No firings yet</h2><p class="muted">Loads you save from the tally screen show up here, grouped by date.</p></div>')}
  <div class="row" style="margin-top:28px"><button class="btn ghost" data-csv="">Download CSV of all firings</button><button class="btn ghost" data-trash>Recently deleted${S.trash.size?` (${new Set([...S.trash.values()].map(l=>l.date)).size})`:''}</button></div>`;
 }
 
@@ -304,7 +292,7 @@ function renderTrash(){
 }
 
 function renderTally(){
- const id=S.cur,m=S.members.get(id),p=prices(),t=S.tally,ls=loadsFor(id),open=ls.filter(l=>l.status==='open');
+ const id=S.cur,m=S.members.get(id),p=prices(),t=S.tally,ls=loadsFor(id),open=ls.filter(unch);
  const total=tallyAmt(t,p),n=tallyN(t);
  app.innerHTML=`<section class="bar"><div><button class="back" data-back>← ${S.backTo==='hist'?'Firing history':S.backTo==='prof'?'Member profiles':'All members'}</button><h1>${esc(m.name)}</h1><p class="muted">${esc(m.email||'No email on file')} · <span class="cap">${esc(m.status||'active')}</span></p></div><div class="row"><button class="btn ghost" data-edit>Edit member</button></div></section>
  <section class="tally">
@@ -312,7 +300,7 @@ function renderTally(){
  <div class="ctr custom"><div class="ctr-h"><h2>Custom price</h2><span>Any size</span></div><div class="cust-in"><div><label for="c-price">Price ($)</label><input id="c-price" type="number" min="0" step="0.5" inputmode="decimal" placeholder="25"></div><div><label for="c-note">Description (optional)</label><input id="c-note" maxlength="40" placeholder="Large platter" autocomplete="off"></div></div><button class="btn" data-addcust>Add custom piece</button>${t.custom.length?`<ul class="cust-list">${t.custom.map((c,i)=>`<li><span>${esc(c.note||'Custom piece')}</span><b>${esc(money(c.price))}</b><button class="x sm-x" data-rmcust="${i}" aria-label="Remove ${esc(c.note||'custom piece')}">×</button></li>`).join('')}</ul>`:''}</div>
  <div class="sumbox"><span class="muted">This load · ${n} piece${n===1?'':'s'}</span><b>${esc(money(total))}</b><label for="ldate">Date unloaded</label><input type="date" id="ldate" value="${esc(t.date)}"><button class="btn big" data-save${n&&!S.saving?'':' disabled'}>Save load</button></div>
  </section>
- <section class="prof"><div class="bar"><div><h2>Receipt to send: ${esc(money(sum(open)))}</h2><p class="muted">${pieces(open)} pieces not on a receipt yet · ${esc(money(sum(ls,['open','invoiced'])))} owed in total</p></div><button class="btn" data-inv${ls.some(l=>l.status!=='paid')?'':' disabled'}>Send receipt for all unpaid</button></div>${histTable(ls,true)}</section>`;
+ <section class="prof"><div class="bar"><div><h2>Not charged yet: ${esc(money(sum(open)))}</h2><p class="muted">${pieces(open)} pieces not charged yet · ${ls.filter(unrc).length?`${byDay(ls.filter(unrc)).length} firing${byDay(ls.filter(unrc)).length===1?'':'s'} without a receipt`:'All receipts sent'}</p></div><button class="btn" data-inv${ls.some(unrc)?'':' disabled'}>Send receipt for all unsent</button></div>${histTable(ls,true)}</section>`;
 }
 
 async function saveLoad(){
@@ -321,15 +309,15 @@ async function saveLoad(){
  const pr=Object.fromEntries(TIERS.map(x=>[x.pk,p[x.k]]));
  S.saving=true;
  const date=t.date||today();
- const ex=[...S.loads.entries()].find(([,l])=>l.memberId===S.cur&&l.date===date&&l.status==='open');
- try{if(ex){const [eid,l]=ex;const up={amount:(Number(l.amount)||0)+amount,custom:[...cust(l),...t.custom],...pr};for(const x of TIERS)up[x.k]=(Number(l[x.k])||0)+t[x.k];await S.db.doc('loads/'+eid).update(up)}else{const row={memberId:S.cur,date,amount,custom:t.custom,status:'open',createdAt:Date.now(),...pr};for(const x of TIERS)row[x.k]=t[x.k];await S.db.doc('loads/'+uid()).set(row)}S.tally=newTally();toast(`Saved ${money(amount)} for ${name}`)}
+ const ex=[...S.loads.entries()].find(([,l])=>l.memberId===S.cur&&l.date===date&&!l.charged&&!l.receiptSent);
+ try{if(ex){const [eid,l]=ex;const up={amount:(Number(l.amount)||0)+amount,custom:[...cust(l),...t.custom],...pr};for(const x of TIERS)up[x.k]=(Number(l[x.k])||0)+t[x.k];await S.db.doc('loads/'+eid).update(up)}else{const row={memberId:S.cur,date,amount,custom:t.custom,charged:false,receiptSent:false,createdAt:Date.now(),...pr};for(const x of TIERS)row[x.k]=t[x.k];await S.db.doc('loads/'+uid()).set(row)}S.tally=newTally();toast(`Saved ${money(amount)} for ${name}`)}
  catch(e){toast('Could not save. Try again.')}
  S.saving=false;render();
 }
 
 function invoiceSheet(date){
  const m=S.members.get(S.cur);if(!m)return;
- const open=loadsFor(S.cur).filter(l=>(l.status==='open'||l.status==='invoiced')&&(date==null||l.date===date)).reverse(),total=sum(open);
+ const open=loadsFor(S.cur).filter(l=>!l.receiptSent&&(date==null||l.date===date)).reverse(),total=sum(open);
  if(!open.length)return;
  const byDate=new Map();
  for(const l of open){const k=l.date||'';const g=byDate.get(k)||{tiers:Object.fromEntries(TIERS.map(x=>[x.k,{n:0,amt:0,price:0}])),customs:[]};for(const x of TIERS){const c=Number(l[x.k])||0;if(c){const pr=Number(l[x.pk]??x.def);g.tiers[x.k].n+=c;g.tiers[x.k].amt+=c*pr;g.tiers[x.k].price=pr}}g.customs.push(...cust(l));byDate.set(k,g)}
@@ -347,25 +335,27 @@ function invoiceSheet(date){
  openSheet(`<div class="sh-h"><h2>Receipt for ${esc(m.name)}</h2><button class="x" data-close aria-label="Close">×</button></div>
  <p><b>To:</b> ${esc(m.email||'No email on file. Add one with Edit member.')}</p><p><b>Subject:</b> ${esc(subj)}</p><pre class="mail">${esc(body)}</pre>
  <div class="row"><a class="btn" id="gm" href="${esc(href)}"${ios||android?'':' target="_blank" rel="noopener"'}>Open in Gmail</a><button class="btn ghost" data-copyhtml>Copy text</button></div>
- <p class="muted" style="margin-top:12px">Open in Gmail drafts the whole email for you. Copy text is a backup for other email apps. Once it's sent, mark the receipt as sent.</p>
+ <p class="muted" style="margin-top:12px">Open in Gmail drafts the whole email for you. Copy text is a backup for other email apps. Charge their card first. Once the email is sent, mark the receipt as sent.</p>
  <button class="btn big" data-markinv>Mark receipt sent for ${byDate.size===1?'this firing':byDate.size+' firings'}</button>`);
  if(ios)$('#gm').addEventListener('click',()=>{const t=setTimeout(()=>{if(!document.hidden)location.href=mailto},1800);addEventListener('visibilitychange',()=>clearTimeout(t),{once:true})}); // no Gmail app: fall back to the phone's mail app
 }
 
 async function markInvoiced(){
  const ids=S.inv?.ids||[];let bad=0;
- for(const id of ids){try{await S.db.doc('loads/'+id).update({status:'invoiced',invoicedOn:today()})}catch(e){bad++}}
+ for(const id of ids){try{await S.db.doc('loads/'+id).update({receiptSent:true,receiptSentOn:today()})}catch(e){bad++}}
  closeSheet();toast(bad?`${bad} could not be updated. Try again.`:'Marked as receipt sent');
 }
 
-async function setStatus(id,status){
- try{await S.db.doc('loads/'+id).update(status==='paid'?{status,paidOn:today()}:{status})}catch(e){toast('Could not update. Try again.')}
+async function setFlags(ids,flag,on){
+ const dk=flag==='charged'?'chargedOn':'receiptSentOn';let bad=0;
+ for(const id of ids){const l=S.loads.get(id);if(!l||!!l[flag]===on)continue;try{await S.db.doc('loads/'+id).update({[flag]:on,[dk]:on?today():null})}catch(e){bad++}}
+ return bad;
 }
-
-async function setPaid(el){
- touch();const ids=String(el.dataset.pay).split(',').filter(Boolean),on=el.checked;el.disabled=true;let bad=0;
- for(const id of ids){const l=S.loads.get(id);if(!l)continue;const st=on?'paid':(l.invoicedOn?'invoiced':'open');if(l.status===st)continue;try{await S.db.doc('loads/'+id).update(on?{status:st,paidOn:today()}:{status:st})}catch(e){bad++}}
- el.disabled=false;if(bad){toast('Could not update. Try again.');render()}else toast(on?'Marked as paid':'Marked as unpaid');
+const flagMsg=(flag,on)=>flag==='charged'?(on?'Marked as charged':'Marked as not charged'):(on?'Marked receipt sent':'Marked receipt not sent');
+async function setFlagBox(el){
+ touch();const ids=String(el.dataset.ids).split(',').filter(Boolean),flag=el.dataset.flag,on=el.checked;el.disabled=true;
+ const bad=await setFlags(ids,flag,on);
+ el.disabled=false;if(bad){toast('Could not update. Try again.');render()}else toast(flagMsg(flag,on));
 }
 
 function memberForm(id){
@@ -390,9 +380,9 @@ function settingsSheet(){
 async function exportCsv(b,date){
  const fs=firings().filter(f=>!date||f.date===date);
  if(!fs.length){toast('No firings to download yet.');return}
- const H=['Date of firing','Member name','Number of pieces under 5 inch','Number of pieces 5-10 inch','Number of pieces 10-15 inch','Number of custom pieces','Total amount charged','Payment received'];
+ const H=['Date of firing','Member name','Number of pieces under 5 inch','Number of pieces 5-10 inch','Number of pieces 10-15 inch','Number of custom pieces','Total amount','Charged','Receipt sent'];
  const q=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=fs.flatMap(f=>f.rows.map(r=>[f.date.replace(/-/g,'/'),r.name,r.small,r.medium,r.large,r.custom,(Math.round(r.amount*100)/100).toFixed(2),r.paid?'Yes':'No']));
+ const rows=fs.flatMap(f=>f.rows.map(r=>[f.date.replace(/-/g,'/'),r.name,r.small,r.medium,r.large,r.custom,(Math.round(r.amount*100)/100).toFixed(2),r.ch?'Yes':'No',r.rc?'Yes':'No']));
  const csv='﻿'+[H,...rows].map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';
  const name=date?`forms-firing-${date}.csv`:`forms-all-firings-${today()}.csv`;
  const old=b.textContent;b.disabled=true;
@@ -455,16 +445,14 @@ document.addEventListener('click',async e=>{
  if('copyhtml' in d){try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([S.inv.html],{type:'text/html'}),'text/plain':new Blob([S.inv.body],{type:'text/plain'})})]);toast('Copied')}catch(err){try{await navigator.clipboard.writeText(S.inv.body);toast('Copied as plain text (link shows as a web address)')}catch(e2){toast('Copy failed. Select the text instead.')}}return}
  if('copy' in d){try{await navigator.clipboard.writeText(`To: ${S.inv.to}\nSubject: ${S.inv.subj}\n\n${S.inv.body}`);toast('Copied')}catch(err){toast('Copy failed. Select the text instead.')}return}
  if('markinv' in d)return markInvoiced();
- if(d.uninv){let bad=0;for(const id of d.uninv.split(',')){const l=S.loads.get(id);if(l?.status!=='invoiced')continue;try{await S.db.doc('loads/'+id).update({status:'open',invoicedOn:null})}catch(e){bad++}}toast(bad?'Could not update. Try again.':'Back to receipt not sent');return}
- if(d.paid){for(const id of d.paid.split(','))await setStatus(id,'paid');return}
- if(d.unpaid){for(const id of d.unpaid.split(',')){const l=S.loads.get(id);await setStatus(id,l?.invoicedOn?'invoiced':'open')}return}
+ for(const [k,flag,on] of [['ch','charged',true],['unch','charged',false],['unrc','receiptSent',false]])if(d[k]){const bad=await setFlags(d[k].split(','),flag,on);toast(bad?'Could not update. Try again.':flagMsg(flag,on));return}
  if(d.del){if(!('armed' in d)){d.armed='1';b.textContent='Tap again to delete';return}try{const at=Date.now();for(const id of d.del.split(','))await S.db.doc('loads/'+id).update({deletedAt:at});toast('Moved to Recently deleted')}catch(err){toast('Could not delete. Try again.')}return}
  if('forgotpin' in d){const em=S.session?.user?.email||'';openSheet(`<div class="sh-h"><h2>Reset the PIN</h2><button class="x" data-close aria-label="Close">×</button></div><p>Enter the owner password for ${esc(em)} to choose a new PIN.</p><form id="fp"><label for="fp-pass">Password</label><input id="fp-pass" type="password" autocomplete="current-password" required><p class="err" id="fp-err" aria-live="polite"></p><button class="btn big" type="submit">Continue</button></form>`);
   $('#fp').addEventListener('submit',async ev=>{ev.preventDefault();const {error}=await sb.auth.signInWithPassword({email:em,password:$('#fp-pass').value});if(error){$('#fp-err').textContent='That password didn\'t work.';return}closeSheet();S.changing=true;S.pinStage='new';S.pin='';S.err='';render()});return}
  if('signout' in d){closeSheet();await sb.auth.signOut();return}
  if('chpin' in d){closeSheet();S.changing=true;S.pinStage='new';S.pin='';S.err='';return render()}
 });
-document.addEventListener('change',e=>{if(e.target.id==='ldate')S.tally.date=e.target.value||today();if(e.target.dataset?.pay!=null)setPaid(e.target);});
+document.addEventListener('change',e=>{if(e.target.id==='ldate')S.tally.date=e.target.value||today();if(e.target.dataset?.flag)setFlagBox(e.target);});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!sheet.hidden)return closeSheet();
  if(!app.querySelector('.pin')||!sheet.hidden)return;
@@ -477,7 +465,7 @@ setInterval(()=>{if(S.unlocked&&Date.now()-S.last>LOCK_MS){S.unlocked=false;S.cu
 // ---------- Supabase data layer ----------
 const CFG=window.FORMS_CONFIG||{};
 const sb=(window.supabase&&CFG.supabaseUrl&&CFG.supabaseAnonKey)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true}}):null;
-const COLS={members:{name:'name',email:'email',status:'status',createdAt:'created_at'},loads:{memberId:'member_id',date:'date',small:'small',medium:'medium',large:'large',custom:'custom',priceSmall:'price_small',priceMedium:'price_medium',priceLarge:'price_large',amount:'amount',status:'status',invoicedOn:'invoiced_on',paidOn:'paid_on',deletedAt:'deleted_at',createdAt:'created_at'},settings:{priceSmall:'price_small',priceMedium:'price_medium',priceLarge:'price_large'}};
+const COLS={members:{name:'name',email:'email',status:'status',createdAt:'created_at'},loads:{memberId:'member_id',date:'date',small:'small',medium:'medium',large:'large',custom:'custom',priceSmall:'price_small',priceMedium:'price_medium',priceLarge:'price_large',amount:'amount',charged:'charged',receiptSent:'receipt_sent',chargedOn:'charged_on',receiptSentOn:'receipt_sent_on',deletedAt:'deleted_at',createdAt:'created_at'},settings:{priceSmall:'price_small',priceMedium:'price_medium',priceLarge:'price_large'}};
 const TIME=new Set(['createdAt','deletedAt']),NUM=new Set(['small','medium','large','priceSmall','priceMedium','priceLarge','amount']);
 const toRow=(t,o)=>{const r={};for(const [k,v] of Object.entries(o)){const c=COLS[t][k];if(c)r[c]=TIME.has(k)&&typeof v==='number'?new Date(v).toISOString():v}return r};
 const fromRow=(t,r)=>{const o={};for(const [k,c] of Object.entries(COLS[t]))if(c in r){let v=r[c];if(TIME.has(k)&&v)v=Date.parse(v);else if(NUM.has(k)&&v!=null)v=Number(v);o[k]=v}return o};

@@ -50,9 +50,10 @@ create table if not exists public.loads (
   price_medium numeric not null default 10,
   price_large numeric not null default 15,
   amount numeric not null default 0,
-  status text not null default 'open' check (status in ('open', 'invoiced', 'paid')),
-  invoiced_on date,
-  paid_on date,
+  charged boolean not null default false,       -- the owner charged the member's card
+  charged_on date,
+  receipt_sent boolean not null default false,  -- the receipt email was sent
+  receipt_sent_on date,
   deleted_at timestamptz,
   created_at timestamptz not null default now()
 );

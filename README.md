@@ -1,12 +1,13 @@
 # Forms kiln tracker
 
 A tablet web app for the Forms pottery studio. The owner tallies pieces as she unloads the kiln,
-emails members receipts, and tracks payments. Members tap their name to see what they owe and pay by Venmo QR code.
+emails members receipts, and tracks which firings are charged and which have a receipt. Members tap their name to see their charges.
 
 - `index.html`: the whole app (plain HTML, CSS and JavaScript, no build step)
 - `config.js`: Supabase project URL and anon key
 - `schema.sql`: database tables, access rules (Row Level Security) and realtime setup
-- `logo.png`, `qrcode.js`: logo and QR code library (qrcode-generator 1.4.4, MIT)
+- `logo.png`: logo
+- `migrations/`: one-off database changes for the live Supabase project
 
 ## Setup
 
