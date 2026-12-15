@@ -337,10 +337,8 @@ function invoiceSheet(date){
  const blocks=[...byDate.entries()].sort((x,y)=>x[0].localeCompare(y[0])).map(([dt,g])=>[dt?dt.replace(/-/g,'/'):'No date',...TIERS.filter(x=>g.tiers[x.k].n).map(x=>{const v=g.tiers[x.k];return `${v.n} piece${v.n===1?'':'s'} ${x.long} x ${money(v.price)} = ${money(v.amt)}`}),...custLines(g.customs)].join('\n'));
  const sdates=[...byDate.keys()].filter(Boolean).sort().map(d=>d.replace(/-/g,"/")).join(", ");
  const subj=`Forms firing receipt${sdates?" "+sdates:""}: ${money(total)}`;
- const payNote=`${[...byDate.keys()].filter(Boolean).sort().map(d=>d.replace(/-/g,'/')).join(', ')} ${FUN[Math.floor(Math.random()*FUN.length)]}`.trim();
- const payUrl=`https://venmo.com/${VENMO}?txn=pay&amount=${(Math.round(total*100)/100).toFixed(2)}&note=${encodeURIComponent(payNote)}`;
- const body=`Hi ${String(m.name).trim().split(/\s+/)[0]},\n\nHere are your firing charges from Forms:\n\n${blocks.join('\n\n')}${blocks.length>1?'\n\n':'\n'}Total due: ${money(total)}\n\nPlease send payment via venmo to @Felicia-Grajeda\nTap to pay: ${payUrl}\n\nThank you and happy glazing!\n\n-Forms management`;
- const html='<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">'+body.split('\n').map(line=>line.startsWith('Tap to pay: ')?`<a href="${esc(payUrl)}" style="color:#3d95ce;font-weight:bold">Pay now on Venmo</a>`:esc(line)).join('<br>')+'</div>';
+ const body=`Hi ${String(m.name).trim().split(/\s+/)[0]},\n\nHere is your receipt for your firing charges from Forms:\n\n${blocks.join('\n\n')}${blocks.length>1?'\n\n':'\n'}Total charged: ${money(total)}\n\nThis amount has been charged to your card on file.\n\nThank you and happy glazing!\n\n-Forms management`;
+ const html='<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">'+body.split('\n').map(esc).join('<br>')+'</div>';
  S.inv={subj,body,html,ids:open.map(l=>l.id),to:m.email||''};
  // Phones: Gmail's web compose link opens the Gmail app without the draft, so use the app's own compose link (iPhone) or mailto (Android).
  const E=encodeURIComponent,to=E(m.email||''),ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
